@@ -20,10 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.setActivationPolicy(.accessory)
         // Before anything reads the pairs, and before the first-run flag below,
         // which the migration reads as "an earlier version ran here".
-        FirstRunRecommendations.apply()
-        Settings.persistLanguagePairs()
-        Settings.moveStyleIntoPairs()
-        Settings.removeAPIKeys()
+        Settings.bootstrap()
 
         // Launch-only synthetic results for native captures; never read user text.
         if Bundle.main.bundleIdentifier == "com.wiltodelta.translatelikeme.dev",

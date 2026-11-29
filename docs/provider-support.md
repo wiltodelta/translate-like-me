@@ -21,7 +21,7 @@ flowchart LR
     R --> S[Settings labels and effort options]
     R --> A[Provider adapter]
     A --> I[Arguments and standard input]
-    I --> Q[ProcessRunner]
+    I --> Q[tlm_platform::run_process]
     Q --> F[Provider response parser]
 ```
 
@@ -35,9 +35,11 @@ model; selecting Default suppresses the flag without erasing that preference.
 
 ## Adapter boundaries
 
-`CLIEngines.swift` contains one explicit adapter per CLI. Each constructs an
-inspectable `CLIInvocation`; process lifetime, cancellation, sanitized environment,
-output cleanup and error presentation use the existing shared helpers. Selection
+`crates/tlm-core/src/harness/adapters.rs` (`CliEngines` / `CliInvocation`) contains
+one explicit adapter per CLI. Each constructs an
+inspectable `CliInvocation`; process lifetime, cancellation, sanitized environment,
+output cleanup and error presentation use `tlm_platform::run_process` and the shared
+Rust stream parsers (`crates/tlm-core/src/harness/streams.rs`). Selection
 text travels on standard input, never in process arguments. A successful exit
 with an unrecognized response format is an error, never text to paste.
 

@@ -168,7 +168,7 @@ Brazilian Portuguese, Italian, and Korean.
 
 ## Build from source
 
-Requires **Xcode 26 or later** with **Swift 6.3 or later**.
+Requires **Xcode 26 or later** with **Swift 6.3 or later** and **Rust** (`aarch64-apple-darwin`).
 
 ```bash
 git clone https://github.com/wiltodelta/translate-like-me.git

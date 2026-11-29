@@ -97,9 +97,8 @@ actor LocalEngine {
         try Task.checkCancellation()
         let generator = try await generator(for: model)
         try Task.checkCancellation()
-        return try await generator.complete(model.prompt(system: system, text: text),
-                                            head: model.promptHead(system: system),
-                                            maxTokens: LocalModel.maxTokens(inputCharacters: text.count))
+        let prepared = model.preparedPrompt(system: system, text: text)
+        return try await generator.complete(prepared.prompt, head: prepared.head, maxTokens: prepared.maxTokens)
     }
 
     // A different model replaces the resident one after the preceding run drains.

@@ -1,8 +1,6 @@
 import Foundation
 import os
 
-// Background preparation owns no microphone and never downloads missing assets.
-// Replacing a configuration cancels and drains its preparation before the next.
 @MainActor
 final class LocalPreparation {
     static let shared = LocalPreparation()
@@ -30,6 +28,19 @@ final class LocalPreparation {
         shared.update(model: model, pairs: Settings.languagePairs, presets: Settings.rewritePresets)
     }
 
+    private static func computeSystems(pairs: [LanguagePair], presets: [RewritePreset]) -> [String] {
+        struct Params: Encodable {
+            let pairs: [LanguagePair]
+            let presets: [RewritePreset]
+        }
+        struct Reply: Decodable { let systems: [String] }
+        let reply: Reply? = try? FFIBridge.call(
+            "translator.preparationSystems",
+            params: Params(pairs: pairs, presets: presets)
+        )
+        return reply?.systems ?? []
+    }
+
     func update(model: LocalModel?, pairs: [LanguagePair], presets: [RewritePreset]) {
         let previous = operation
         previous?.cancel()
@@ -41,13 +52,9 @@ final class LocalPreparation {
             do {
                 try Task.checkCancellation()
                 guard let model else { await release(); return }
-                // Coalesce edits to language and style fields before running MLX.
                 try await sleep()
                 try Task.checkCancellation()
-                // Match PromptHeads' budget, prioritizing translation pairs.
-                let limit = LocalEngine.promptHeadLimit
-                let systems = pairs.prefix(limit).map { Translator.systemPrompt(pair: $0) }
-                    + presets.prefix(max(0, limit - pairs.count)).map { Rewrite.systemPrompt(preset: $0) }
+                let systems = Self.computeSystems(pairs: pairs, presets: presets)
                 let started = ContinuousClock.now
                 try await prepare(model, systems)
                 try Task.checkCancellation()

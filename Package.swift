@@ -28,6 +28,24 @@ if isMASBuild {
     appSwiftSettings.append(.define("APP_STORE"))
 }
 
+let rustFFILinkerFlags: [LinkerSetting] = [
+    .unsafeFlags(["-L", Context.packageDirectory + "/target/swift-ffi", "-ltlm_ffi"]),
+    .linkedLibrary("icucore"),
+    .linkedFramework("AppKit"),
+    .linkedFramework("ApplicationServices"),
+    .linkedFramework("AudioToolbox"),
+    .linkedFramework("AVFoundation"),
+    .linkedFramework("Carbon"),
+    .linkedFramework("CoreAudio"),
+    .linkedFramework("CoreFoundation"),
+    .linkedFramework("CoreGraphics"),
+    .linkedFramework("Foundation"),
+    .linkedFramework("NaturalLanguage"),
+    .linkedFramework("Network"),
+    .linkedFramework("Security"),
+    .linkedFramework("ServiceManagement")
+]
+
 let package = Package(
     name: "TranslateLikeMe",
     // Must match LSMinimumSystemVersion in Resources/Info.plist (build.sh checks).
@@ -51,8 +69,15 @@ let package = Package(
     ],
     targets: [
         .target(
+            name: "CTlmFFI",
+            path: "Sources/CTlmFFI",
+            publicHeadersPath: "include"
+        ),
+        .target(
             name: "TranslateLikeMeBridgeKit",
-            path: "Sources/TranslateLikeMeBridgeKit"
+            dependencies: ["CTlmFFI"],
+            path: "Sources/TranslateLikeMeBridgeKit",
+            linkerSettings: rustFFILinkerFlags
         ),
         .executableTarget(
             name: "TranslateLikeMe",

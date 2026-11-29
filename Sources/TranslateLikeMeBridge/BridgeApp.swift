@@ -55,8 +55,7 @@ final class BridgeSetupModel {
 final class BridgeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
                                SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
     private let model = BridgeSetupModel()
-    private var coordinator: BridgeHostCoordinator?
-    private var server: BridgeServer?
+    private var server: BridgeHostServer?
     private var window: NSWindow?
     private var pollTimer: Timer?
     private var trustCheckTask: Task<Void, Never>?
@@ -120,28 +119,12 @@ final class BridgeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     private func startServer() {
-        let host = BridgeHostCoordinator()
         let socketURL = BridgeConfig.defaultSocketURL()
-        let ipcServer = BridgeServer(
-            socketURL: socketURL,
-            policy: .production,
-            onClientCountChanged: { [weak self] count in
-                Task { @MainActor in self?.model.connectedClients = count }
-            },
-            onClientDisconnected: { [weak host] clientID in
-                Task { @MainActor in host?.clientDisconnected(clientID) }
-            },
-            onRequest: { [weak host] clientID, request in
-                guard let host else { return .ack }
-                return await host.handle(clientID: clientID, request: request)
-            }
-        )
-        host.sendEvent = { [weak ipcServer] event in
-            ipcServer?.broadcast(event)
+        let hostServer = BridgeHostServer(socketURL: socketURL) { [weak self] count in
+            Task { @MainActor in self?.model.connectedClients = count }
         }
-        coordinator = host
-        server = ipcServer
-        if ipcServer.start() {
+        server = hostServer
+        if hostServer.start() {
             bridgeAppLog.notice("Bridge listening at \(socketURL.path, privacy: .public)")
         }
     }
@@ -186,7 +169,7 @@ final class BridgeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         model.accessibilityTrusted = trusted
         updateFallbackPollTimer()
         if trusted != wasTrusted {
-            coordinator?.broadcastTrustIfChanged(trusted)
+            server?.broadcastTrustIfChanged(trusted)
         }
     }
 

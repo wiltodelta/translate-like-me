@@ -4,6 +4,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
+export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 
 EDITION="${EDITION:-direct}"
 case "$EDITION" in
@@ -53,6 +54,10 @@ elif [[ "$EDITION" == "mas" ]]; then
 fi
 
 echo "Building $EDITION (release, arm64)..."
+cargo build --release --target aarch64-apple-darwin -p tlm-ffi
+mkdir -p target/swift-ffi
+cp target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a
+
 "${BUILD[@]}" 2> >(grep -v "build-system native' has been deprecated" >&2)
 BIN_DIR="$("${BUILD[@]}" --show-bin-path 2>/dev/null)"
 if [[ "$NEEDS_MLX" == 1 ]]; then

@@ -22,10 +22,12 @@ final class FreshInstallTests: XCTestCase {
         let canary = try XCTUnwrap(ProcessInfo.processInfo.environment["TLM_FRESH_INSTALL_CANARY"])
         XCTAssertThrowsError(try Data(contentsOf: URL(fileURLWithPath: canary)))
         let endpoint = try XCTUnwrap(ProcessInfo.processInfo.environment["TLM_FRESH_INSTALL_ENDPOINT"])
-        let network = try await ProcessRunner.run(binary: "/usr/bin/curl",
-                                                  arguments: ["--noproxy", "*", "--max-time", "2", endpoint],
-                                                  environment: Translator.toolEnvironment(),
-                                                  deadline: ProcessRunner.deadline(after: 5))
+        let network = try runTestSubprocess(
+            binary: "/usr/bin/curl",
+            arguments: ["--noproxy", "*", "--max-time", "2", endpoint],
+            environment: Translator.toolEnvironment(),
+            timeoutSeconds: 5
+        )
         XCTAssertNotEqual(network.status, 0, "The reachable parent HTTP fixture must be blocked")
     }
 

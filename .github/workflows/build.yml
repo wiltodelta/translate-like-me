@@ -111,19 +111,42 @@ jobs:
         xcodebuild -version
         swift --version
 
+    - name: Install Rust toolchain
+      run: |
+        rustup toolchain install stable --profile minimal --component rustfmt,clippy
+        rustup default stable
+        rustup target add aarch64-apple-darwin
+        rustc --version
+        cargo --version
+
     - name: Clean build directory for release (on tag)
       if: startsWith(github.ref, 'refs/tags/v')
       run: |
-        rm -rf .build
+        rm -rf target .build
         rm -rf ~/Library/Developer/Xcode/DerivedData
 
-    - name: Cache SwiftPM build output (branch and PR)
+    - name: Cache Cargo registry
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/git/db/
+        key: macos-26-cargo-reg-${{ hashFiles('Cargo.lock') }}
+        restore-keys: |
+          macos-26-cargo-reg-
+
+    - name: Cache Cargo and SwiftPM build outputs (branch and PR)
       id: build-cache
       if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: .build
-        key: macos-26-build-${{ env.LATEST_XCODE }}-${{ hashFiles('Package.resolved', 'Package.swift') }}
+        path: |
+          target
+          .build
+        key: macos-26-hybrid-build-${{ env.LATEST_XCODE }}-${{ hashFiles('Cargo.lock', 'Package.resolved', 'Package.swift') }}
+        restore-keys: |
+          macos-26-hybrid-build-${{ env.LATEST_XCODE }}-
 
     - name: Cache SwiftPM packages
       if: ${{ startsWith(github.ref, 'refs/tags/v') || steps.build-cache.outputs.cache-hit != 'true' }}
@@ -134,10 +157,22 @@ jobs:
         restore-keys: |
           macos-26-swiftpm-
 
-    - name: Lint with SwiftLint
+    - name: Lint, security audit, and file-length gate
       env:
         HOMEBREW_NO_AUTO_UPDATE: "1"
       run: |
+        cargo fmt --all -- --check
+        OVER_LIMIT="$(find crates -name '*.rs' -print0 | xargs -0 wc -l | awk '$2 != "total" && $1 > 500 {print}')"
+        if [[ -n "$OVER_LIMIT" ]]; then
+          echo "::error::Rust source files exceed 500-line limit:"
+          echo "$OVER_LIMIT"
+          exit 1
+        fi
+        cargo clippy --workspace --all-targets -- -D warnings
+        if ! command -v osv-scanner >/dev/null 2>&1; then
+          brew install osv-scanner
+        fi
+        osv-scanner --lockfile=Cargo.lock
         if ! command -v swiftlint >/dev/null 2>&1; then
           brew install swiftlint
         fi
@@ -150,14 +185,18 @@ jobs:
 
     # Native MLX sampling initializes Metal even inside a CPU device scope.
     # Bare SwiftPM on CI does not compile its default Metal resource bundle.
-    - name: Prepare MLX kernels for tests
+    - name: Prepare Rust FFI and MLX kernels for tests
       run: |
+        cargo test --workspace
+        cargo build --release --target aarch64-apple-darwin -p tlm-ffi
+        mkdir -p target/swift-ffi
+        cp target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a
         swift package resolve
         mkdir -p "$RUNNER_TEMP/test-metal"
         bash scripts/build-mlx-metallib.sh "$RUNNER_TEMP/test-metal"
         echo "TLM_QWEN_METALLIB=$RUNNER_TEMP/test-metal/mlx.metallib" >> "$GITHUB_ENV"
 
-    - name: Run tests
+    - name: Run Swift tests
       run: swift test
 
     # Tag builds only: a temporary keychain with the Developer ID Application

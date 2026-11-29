@@ -1,3 +1,5 @@
+import AppKit
+import CTlmFFI
 import Foundation
 
 public struct DictationInsertionContext: Codable, Sendable, Equatable {
@@ -51,59 +53,190 @@ public enum TextCaretSlices {
     public static let beforeCaretLimit = 180
     public static let afterCaretLimit = 60
 
+    private struct TextReply: Decodable { let text: String }
+    private struct SlicesReply: Decodable {
+        let insertionContext: DictationInsertionContext
+        let surroundingText: String?
+    }
+
     public static func sanitized(_ text: String) -> String {
-        // Remove angle brackets unconditionally so nested or truncated text can
-        // never form Qwen chat-template or ASR control tokens (`<|...|>` / `<asr_text>`).
-        String(text.filter { $0 != "<" && $0 != ">" })
-            .components(separatedBy: .whitespacesAndNewlines)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
+        let reply: TextReply? = try? FFIBridge.callDict("dictation.context", ["op": "sanitized", "text": text])
+        return reply?.text ?? text
     }
 
     public static func insertionContext(
-        in value: String, selection: NSRange,
-        limit: Int = DictationInsertionContext.sliceLimit
+        in value: String, selection: NSRange, limit: Int = DictationInsertionContext.sliceLimit
     ) -> DictationInsertionContext {
-        guard selection.length == 0, selection.location >= 0,
-              let caret = scalarBoundary(at: selection.location, in: value) else {
-            return DictationInsertionContext()
-        }
-        let beforePrefix = value[..<caret]
-        let beforeSuffix = beforePrefix.suffix(limit)
-        let beforeSlice = String(beforeSuffix)
-        let afterSlice = String(value[caret...].prefix(limit))
-        let completeLine = beforeSuffix.startIndex == value.startIndex || beforeSuffix.contains(where: \.isNewline)
-        return DictationInsertionContext(beforeSlice: beforeSlice, afterSlice: afterSlice,
-                                         hasCompleteLinePrefix: completeLine)
+        guard selection.location >= 0, selection.length >= 0 else { return DictationInsertionContext() }
+        let reply: SlicesReply? = try? FFIBridge.callDict("dictation.context", [
+            "op": "caretSlices", "value": value,
+            "location": selection.location, "length": selection.length, "limit": limit
+        ])
+        return reply?.insertionContext ?? DictationInsertionContext()
     }
 
     public static func surroundingText(in value: String, selection: NSRange) -> String? {
         guard selection.location >= 0, selection.length >= 0 else { return nil }
-        let (endOffset, overflow) = selection.location.addingReportingOverflow(selection.length)
-        guard !overflow,
-              let start = scalarBoundary(at: selection.location, in: value),
-              let end = scalarBoundary(at: endOffset, in: value) else { return nil }
-        let prefix = String(value[..<start].suffix(beforeCaretLimit))
-        let suffix = String(value[end...].prefix(afterCaretLimit))
-        let joined = [prefix, suffix].map { cleaned($0, limit: 240, keepTail: true) }.filter { !$0.isEmpty }
-            .joined(separator: " ")
-        return joined.isEmpty ? nil : joined
+        let reply: SlicesReply? = try? FFIBridge.callDict("dictation.context", [
+            "op": "caretSlices", "value": value,
+            "location": selection.location, "length": selection.length
+        ])
+        return reply?.surroundingText
+    }
+}
+
+public enum SelectionOutcome: Equatable, Sendable {
+    case noSelection
+    case emptyClipboard
+    case pasted
+    case result(String)
+}
+
+public enum KeyboardLayout {
+    private struct KeysReply: Decodable {
+        let copyKey: UInt16
+        let pasteKey: UInt16
     }
 
-    public static func cleaned(_ text: String?, limit: Int, keepTail: Bool) -> String {
-        guard let text else { return "" }
-        let compact = sanitized(text)
-        guard compact.count > limit else { return compact }
-        return keepTail ? String(compact.suffix(limit)) : String(compact.prefix(limit))
+    @MainActor
+    public static var copyAndPasteKeys: (copy: CGKeyCode, paste: CGKeyCode) {
+        let reply: KeysReply? = try? FFIBridge.call("platform.keyCodes")
+        return (reply?.copyKey ?? 8, reply?.pasteKey ?? 9)
     }
 
-    private static func scalarBoundary(at utf16Offset: Int, in value: String) -> String.Index? {
-        guard utf16Offset >= 0 else { return nil }
-        let utf16 = value.utf16
-        guard let position = utf16.index(utf16.startIndex, offsetBy: utf16Offset, limitedBy: utf16.endIndex) else {
+    @MainActor
+    public static var copyKey: CGKeyCode { copyAndPasteKeys.copy }
+
+    @MainActor
+    public static var pasteKey: CGKeyCode {
+        let reply: KeysReply? = try? FFIBridge.callDict("platform.keyCodes", ["onlyPaste": true])
+        return reply?.pasteKey ?? 9
+    }
+}
+
+public enum SelectionService {
+    private struct ClipboardReply: Decodable { let text: String? }
+
+    public static func promptForAccessibility() {
+        try? FFIBridge.callVoid("platform.promptAccessibility")
+    }
+
+    public static func openPrivacySettings(_ pane: String) {
+        try? FFIBridge.callVoid("platform.openPrivacySettings", ["pane": pane])
+    }
+
+    public static func openAccessibilitySettings() {
+        try? FFIBridge.callVoid("platform.openAccessibilitySettings")
+    }
+
+    public static func copyToClipboard(_ text: String) {
+        try? FFIBridge.callVoid("platform.clipboard", ["setText": text])
+    }
+
+    public static func clipboardString() -> String? {
+        let reply: ClipboardReply? = try? FFIBridge.call("platform.clipboard")
+        return reply?.text
+    }
+}
+
+public enum SelectionTarget {
+    private struct TargetReply: Decodable {
+        let target: DictationInsertionTarget?
+    }
+
+    public static func dictationSnapshot(pid: pid_t? = nil) -> DictationDestinationSnapshot {
+        var params: [String: Any] = [:]
+        if let pid { params["pid"] = Int(pid) }
+        return (try? FFIBridge.callDict("selection.liveSnapshot", params)) ?? DictationDestinationSnapshot()
+    }
+
+    public static func dictationTarget(pid: pid_t? = nil) -> DictationInsertionTarget? {
+        var params: [String: Any] = [:]
+        if let pid { params["pid"] = Int(pid) }
+        let reply: TargetReply? = try? FFIBridge.callDict("selection.liveTarget", params)
+        return reply?.target
+    }
+}
+
+private struct OptionGestureState: Codable, Sendable, Equatable {
+    let keyCode: UInt16
+    var held: Bool
+    var blocked: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case keyCode = "key_code"
+        case held
+        case blocked
+    }
+}
+
+public struct OptionKeyGesture: Sendable {
+    public enum Action: String, Codable, Sendable, Equatable {
+        case press
+        case release
+        case cancel
+    }
+
+    private struct InitReply: Decodable { let state: OptionGestureState }
+    private struct StepParams: Encodable {
+        let op: String
+        let state: OptionGestureState
+        var eventType: UInt?
+        var keyCode: Int?
+        var flags: UInt?
+        var momentumPhase: UInt?
+    }
+    private struct StepReply: Decodable {
+        let state: OptionGestureState
+        let action: Action?
+    }
+
+    public static let events: NSEvent.EventTypeMask = [
+        .flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel
+    ]
+
+    public let keyCode: Int
+    private var state: OptionGestureState
+
+    public init(keyCode: Int, initialFlags: NSEvent.ModifierFlags = []) {
+        self.keyCode = keyCode
+        let reply: InitReply? = try? FFIBridge.callDict("shortcut.optionGesture", [
+            "op": "init", "keyCode": keyCode, "initialFlags": initialFlags.rawValue
+        ])
+        self.state = reply?.state ?? OptionGestureState(keyCode: UInt16(clamping: keyCode), held: false, blocked: false)
+    }
+
+    private mutating func step(_ params: StepParams) -> Action? {
+        guard let reply: StepReply = try? FFIBridge.call("shortcut.optionGesture", params: params) else {
             return nil
         }
-        return String.Index(position, within: value)
+        state = reply.state
+        return reply.action
+    }
+
+    public mutating func flagsChanged(keyCode eventKey: Int, flags: NSEvent.ModifierFlags) -> Action? {
+        step(StepParams(op: "flagsChanged", state: state, keyCode: eventKey, flags: flags.rawValue))
+    }
+
+    @discardableResult
+    public mutating func cancel() -> Action? {
+        step(StepParams(op: "cancel", state: state))
+    }
+
+    public mutating func handle(
+        type: NSEvent.EventType,
+        keyCode eventKey: Int,
+        flags: NSEvent.ModifierFlags,
+        momentumPhase: NSEvent.Phase = []
+    ) -> Action? {
+        step(StepParams(
+            op: "handleEvent",
+            state: state,
+            eventType: type.rawValue,
+            keyCode: eventKey,
+            flags: flags.rawValue,
+            momentumPhase: momentumPhase.rawValue
+        ))
     }
 }
 
@@ -117,46 +250,80 @@ public enum BridgeConfig {
     public static let bridgeBundleID = "com.wiltodelta.translatelikeme.bridge"
     public static let bridgeDevBundleID = "com.wiltodelta.translatelikeme.bridge.dev"
 
+    private struct PathReply: Decodable { let path: String }
+
     public static func defaultSocketURL(forBundleID bundleID: String? = Bundle.main.bundleIdentifier) -> URL {
-        if let override = ProcessInfo.processInfo.environment["TLM_BRIDGE_SOCKET"], !override.isEmpty {
-            return URL(fileURLWithPath: override)
+        var params: [String: Any] = [:]
+        if let bundleID { params["bundleId"] = bundleID }
+        if let reply: PathReply = try? FFIBridge.callDict("bridge.defaultSocketPath", params) {
+            return URL(fileURLWithPath: reply.path)
         }
-        let isDev = bundleID?.hasSuffix(".dev") == true
-        let group = isDev ? devAppGroup : appGroup
-        let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
-            ?? FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent("Library/Group Containers/\(group)", isDirectory: true)
-        return base.appendingPathComponent("s", isDirectory: false)
+        return FileManager.default.temporaryDirectory.appendingPathComponent("tlm-bridge.sock")
     }
 }
 
-public enum BridgeRequest: Codable, Sendable, Equatable {
-    case hello
-    case beginSelection
-    case finishSelection(id: UUID, replacement: String?)
-    case dictationTarget
-    case deliverDictation(pid: Int32, text: String)
-    case dictationSnapshot
-    case setOptionHoldKey(keyCode: Int?)
-    case setOutputMuted(muted: Bool)
+private final class BridgeServerCallbackBox: @unchecked Sendable {
+    let onCount: @Sendable (Int) -> Void
+    init(_ onCount: @escaping @Sendable (Int) -> Void) { self.onCount = onCount }
 }
 
-public enum BridgeResponse: Codable, Sendable, Equatable {
-    case status(accessibilityTrusted: Bool, version: String)
-    case selectionStarted(id: UUID, text: String?)
-    case delivered(Bool)
-    case dictationTarget(DictationInsertionTarget?)
-    case dictationSnapshot(DictationDestinationSnapshot)
-    case ack
+private let bridgeServerCountTrampoline: TlmBridgeClientCountFn = { rawCtx, count in
+    guard rawCtx != 0 else { return }
+    let box = Unmanaged<BridgeServerCallbackBox>.fromOpaque(UnsafeMutableRawPointer(bitPattern: rawCtx)!)
+        .takeUnretainedValue()
+    box.onCount(count)
 }
 
-public enum BridgePushEvent: Codable, Sendable, Equatable {
-    case statusChanged(accessibilityTrusted: Bool)
-    case optionAction(OptionKeyGesture.Action)
-}
+public final class BridgeHostServer {
+    private var handle: UnsafeMutableRawPointer?
+    private var callbackBox: Unmanaged<BridgeServerCallbackBox>?
+    private let socketURL: URL
+    private let sameUserOnly: Bool
+    private let onClientCountChanged: @Sendable (Int) -> Void
 
-public enum BridgeWireFrame: Codable, Sendable, Equatable {
-    case request(id: UInt64, BridgeRequest)
-    case response(id: UInt64, BridgeResponse)
-    case event(BridgePushEvent)
+    public init(
+        socketURL: URL,
+        sameUserOnly: Bool = false,
+        onClientCountChanged: @escaping @Sendable (Int) -> Void
+    ) {
+        self.socketURL = socketURL
+        self.sameUserOnly = sameUserOnly
+        self.onClientCountChanged = onClientCountChanged
+    }
+
+    @discardableResult
+    public func start() -> Bool {
+        guard handle == nil else { return true }
+        let retained = Unmanaged.passRetained(BridgeServerCallbackBox(onClientCountChanged))
+        let ctx = UInt(bitPattern: retained.toOpaque())
+        let ptr = socketURL.path.withCString { cPath in
+            tlm_bridge_server_start(cPath, sameUserOnly, ctx, bridgeServerCountTrampoline)
+        }
+        guard let ptr else {
+            retained.release()
+            return false
+        }
+        callbackBox = retained
+        handle = ptr
+        return true
+    }
+
+    public func broadcastTrustIfChanged(_ trusted: Bool) {
+        if let handle {
+            tlm_bridge_server_broadcast_trust(handle, trusted)
+        }
+    }
+
+    public func stop() {
+        if let ptr = handle {
+            handle = nil
+            tlm_bridge_server_stop_and_free(ptr)
+        }
+        if let box = callbackBox {
+            callbackBox = nil
+            box.release()
+        }
+    }
+
+    deinit { stop() }
 }

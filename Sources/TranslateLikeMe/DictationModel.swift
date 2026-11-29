@@ -1,8 +1,30 @@
 import Foundation
-import WhisperKit
 
-// Local multilingual speech models with pinned weights and tokenizer assets.
-enum DictationModel: String, CaseIterable, Identifiable, Sendable {
+struct DictationTokenizerInfo: Decodable, Equatable, Sendable {
+    let repository: String
+    let revision: String
+}
+
+struct DictationModelInfoDTO: Decodable, Sendable {
+    let title: String
+    let repository: String
+    let revision: String
+    let variant: String
+    let requiredFiles: [String]
+    let isDownloaded: Bool
+    let root: String
+    let folder: String
+    let tokenizerRoot: String?
+    let tokenizer: DictationTokenizerInfo?
+    let detectorRoot: String
+    let detectorModel: String
+    let detectorRepository: String
+    let detectorRevision: String
+    let fluidSpeechCodes: [String]
+    let qwenLanguages: [String]
+}
+
+enum DictationModel: String, CaseIterable, Codable, Identifiable, Sendable {
     case fluidSpeechPro = "fluid-speech-pro"
     case turbo
     case qwen3ASR
@@ -28,7 +50,6 @@ enum DictationModel: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    // Directory inside the pinned repository.
     var variant: String {
         switch self {
         case .fluidSpeechPro, .qwen3ASR: ""
@@ -36,66 +57,46 @@ enum DictationModel: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var source: ModelDownloadConfig {
-        switch self {
-        case .fluidSpeechPro: DictationFluidSpeech.source
-        case .turbo: DictationEngine.modelSource
-        case .qwen3ASR: DictationQwen.source
+    private static let staticInfoCache: [DictationModel: DictationModelInfoDTO] = {
+        var map: [DictationModel: DictationModelInfoDTO] = [:]
+        for model in DictationModel.allCases {
+            if let dto: DictationModelInfoDTO = try? FFIBridge.callDict(
+                "dictationModels.info",
+                ["model": model.rawValue, "staticOnly": true]
+            ) {
+                map[model] = dto
+            }
         }
+        return map
+    }()
+
+    var staticInfo: DictationModelInfoDTO? { Self.staticInfoCache[self] }
+
+    func queryInfo(base: URL? = nil) -> DictationModelInfoDTO? {
+        var params: [String: Any] = ["model": rawValue]
+        if let base { params["base"] = base.path }
+        return try? FFIBridge.callDict("dictationModels.info", params)
     }
 
-    struct Tokenizer: Sendable {
-        let repository: String
-        let revision: String
-        let files: [String: String]
-    }
+    var tokenizer: DictationTokenizerInfo? { staticInfo?.tokenizer }
+    static let fluidSpeechCodes: Set<String> = Set(Self.fluidSpeechPro.staticInfo?.fluidSpeechCodes ?? [])
+    static let qwenLanguages: [String] = Self.qwen3ASR.staticInfo?.qwenLanguages ?? []
 
-    var tokenizer: Tokenizer? {
-        switch self {
-        case .fluidSpeechPro, .qwen3ASR: nil
-        case .turbo:
-            Tokenizer(repository: "openai/whisper-large-v3-turbo", revision: "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
-                      files: [
-                        "tokenizer.json": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
-                        "tokenizer_config.json": "844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389"
-                      ])
-        }
-    }
-
-    // Fluid Speech Pro's 25 European languages from its model card, Qwen's
-    // `support_languages` in its pinned config, and Whisper's tokenizer language
-    // tokens. DictationLanguageAuditTests checks these inventories.
-    static let fluidSpeechCodes: Set<String> = [
-        "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it",
-        "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk"
-    ]
-
-    static let qwenLanguages = [
-        "Chinese", "English", "Cantonese", "Arabic", "German", "French", "Spanish", "Portuguese", "Indonesian",
-        "Italian", "Korean", "Russian", "Thai", "Vietnamese", "Japanese", "Turkish", "Hindi", "Malay", "Dutch",
-        "Swedish", "Danish", "Finnish", "Polish", "Czech", "Filipino", "Persian", "Greek", "Romanian", "Hungarian",
-        "Macedonian"
-    ]
-
-    private func recognizes(_ identifier: String) -> Bool {
-        let preference = DictationLanguagePreference(identifiers: [identifier])
-        return switch self {
-        case .fluidSpeechPro: !preference.resolvedCodes(supported: Self.fluidSpeechCodes).isEmpty
-        case .turbo: !preference.resolvedCodes(supported: Constants.languageCodes).isEmpty
-        case .qwen3ASR: !preference.resolvedNames(supported: Self.qwenLanguages).isEmpty
-        }
-    }
-
-    // Configured languages the model cannot recognize, in their given order, without repeats.
     func unsupported(_ identifiers: [String]) -> [String] {
-        var seen = Set<String>()
-        return identifiers.filter { seen.insert($0).inserted && !recognizes($0) }
+        struct Reply: Decodable { let unsupported: [String] }
+        let reply: Reply? = try? FFIBridge.callDict("dictationModels.unsupported", [
+            "model": rawValue,
+            "identifiers": identifiers
+        ])
+        return reply?.unsupported ?? []
     }
 
-    // Prefer the given model; switch only when another recognizes more of the languages.
     static func covering(_ identifiers: [String], preferring preferred: DictationModel) -> DictationModel {
-        // min(by:) keeps the first of equals, so the preferred model wins ties.
-        let missing = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.unsupported(identifiers).count) })
-        return ([preferred] + allCases).min { missing[$0]! < missing[$1]! }!
+        struct Reply: Decodable { let model: DictationModel }
+        let reply: Reply? = try? FFIBridge.callDict("dictationModels.covering", [
+            "preferring": preferred.rawValue,
+            "identifiers": identifiers
+        ])
+        return reply?.model ?? preferred
     }
 }

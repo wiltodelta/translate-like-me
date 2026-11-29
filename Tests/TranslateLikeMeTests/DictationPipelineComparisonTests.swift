@@ -82,14 +82,20 @@ final class DictationPipelineComparisonTests: XCTestCase {
         let receipt = root.appendingPathComponent("captured-\(example.id).json")
         if FileManager.default.fileExists(atPath: receipt.path) { return }
         let input = try AVAudioFile(forReading: root.appendingPathComponent(example.file),
-                                   commonFormat: .pcmFormatFloat32, interleaved: false)
+                                    commonFormat: .pcmFormatFloat32, interleaved: false)
         let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: 1_024))
-        let sink = try DictationAudioFile(url: target, format: input.processingFormat)
-        while input.framePosition < input.length {
-            try input.read(into: buffer)
-            XCTAssertNil(sink.append(buffer))
+        do {
+            let sink = try AVAudioFile(
+                forWriting: target,
+                settings: input.processingFormat.settings,
+                commonFormat: .pcmFormatFloat32,
+                interleaved: false
+            )
+            while input.framePosition < input.length {
+                try input.read(into: buffer)
+                try sink.write(from: buffer)
+            }
         }
-        try sink.finish()
         try JSONEncoder().encode(["frames": input.length])
             .write(to: receipt, options: .atomic)
     }

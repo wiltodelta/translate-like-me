@@ -33,5 +33,6 @@ final class EngineHealthTests: XCTestCase {
         XCTAssertEqual(EngineHealth(TranslatorError.binaryNotFound("grok")), .notInstalled)
         XCTAssertEqual(EngineHealth(LocalModelError.notDownloaded(.gemma4E2B)), .notInstalled)
         XCTAssertEqual(EngineHealth(TranslatorError.failed("Model not found")), .failed("Model not found"))
+        XCTAssertEqual(TranslatorError.notSignedIn(.grok).errorDescription, Provider.grok.notSignedInHint)
     }
 }

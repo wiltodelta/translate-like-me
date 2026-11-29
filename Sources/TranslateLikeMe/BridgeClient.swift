@@ -1,17 +1,49 @@
 import AppKit
+import CTlmFFI
 import Foundation
 import Observation
-import os
 import SwiftUI
 
-private let bridgeClientLog = Logger.app("bridge")
+private final class BridgeClientCallbackBox: @unchecked Sendable {
+    weak var owner: BridgeClient?
+    init(_ owner: BridgeClient) { self.owner = owner }
+}
+
+private let bridgeClientStateTrampoline: TlmBridgeStateFn = { rawCtx, connected, trusted, rawVer in
+    guard rawCtx != 0 else { return }
+    let box = Unmanaged<BridgeClientCallbackBox>.fromOpaque(UnsafeMutableRawPointer(bitPattern: rawCtx)!)
+        .takeUnretainedValue()
+    let version = rawVer.map { String(cString: $0) }
+    Task { @MainActor in
+        box.owner?.applyState(connected: connected, trusted: trusted, version: version)
+    }
+}
+
+private let bridgeClientOptionTrampoline: TlmBridgeOptionFn = { rawCtx, code in
+    guard rawCtx != 0 else { return }
+    let box = Unmanaged<BridgeClientCallbackBox>.fromOpaque(UnsafeMutableRawPointer(bitPattern: rawCtx)!)
+        .takeUnretainedValue()
+    let action: OptionKeyGesture.Action = switch code {
+    case 0: .press
+    case 1: .release
+    default: .cancel
+    }
+    Task { @MainActor in
+        box.owner?.onOptionAction?(action)
+    }
+}
 
 @MainActor
 @Observable
 final class BridgeClient {
+    enum ConnectionState: Equatable, Sendable {
+        case disconnected
+        case connected(accessibilityTrusted: Bool, version: String)
+    }
+
     static let shared = BridgeClient()
 
-    private(set) var state: BridgeConnectionClient.ConnectionState = .disconnected
+    private(set) var state: ConnectionState = .disconnected
 
     var isConnected: Bool {
         if case .connected = state { return true }
@@ -30,19 +62,22 @@ final class BridgeClient {
 
     var canInsertDirectly: Bool { isAccessibilityTrusted }
 
-    @ObservationIgnored private var transport: BridgeConnectionClient?
+    @ObservationIgnored private(set) var rawHandle: UnsafeMutableRawPointer?
+    @ObservationIgnored private var callbackBox: Unmanaged<BridgeClientCallbackBox>?
     @ObservationIgnored private let explicitSocketURL: URL?
-    @ObservationIgnored private let policy: BridgePeerPolicy
+    @ObservationIgnored private let sameUserOnly: Bool
     @ObservationIgnored private let readClipboardText: @MainActor () -> String?
     @ObservationIgnored var onAvailabilityChanged: (@MainActor () -> Void)?
     @ObservationIgnored var onOptionAction: (@MainActor (OptionKeyGesture.Action) -> Void)?
 
-    init(socketURL: URL? = nil,
-         policy: BridgePeerPolicy = .production,
-         autoStart: Bool = false,
-         readClipboardText: @escaping @MainActor () -> String? = { NSPasteboard.general.string(forType: .string) }) {
+    init(
+        socketURL: URL? = nil,
+        sameUserOnly: Bool = false,
+        autoStart: Bool = false,
+        readClipboardText: @escaping @MainActor () -> String? = { SelectionService.clipboardString() }
+    ) {
         self.explicitSocketURL = socketURL
-        self.policy = policy
+        self.sameUserOnly = sameUserOnly
         self.readClipboardText = readClipboardText
         if autoStart { startTransport() }
     }
@@ -52,110 +87,148 @@ final class BridgeClient {
         startTransport()
     }
 
-    private func startTransport() {
-        if transport == nil {
-            let url = explicitSocketURL ?? BridgeConfig.defaultSocketURL()
-            transport = BridgeConnectionClient(
-                socketURL: url,
-                policy: policy,
-                onStateChanged: { [weak self] next in
-                    Task { @MainActor [weak self] in self?.applyState(next) }
-                },
-                onEvent: { [weak self] event in
-                    Task { @MainActor [weak self] in self?.handleEvent(event) }
-                }
-            )
+    func ensureHandle() -> UnsafeMutableRawPointer? {
+        if let rawHandle { return rawHandle }
+        let url = explicitSocketURL ?? BridgeConfig.defaultSocketURL()
+        let retained = Unmanaged.passRetained(BridgeClientCallbackBox(self))
+        let ctx = UInt(bitPattern: retained.toOpaque())
+        let ptr = url.path.withCString { cPath in
+            tlm_bridge_client_create(cPath, sameUserOnly, ctx,
+                                     bridgeClientStateTrampoline, bridgeClientOptionTrampoline)
         }
-        transport?.start()
+        guard let ptr else {
+            retained.release()
+            return nil
+        }
+        callbackBox = retained
+        rawHandle = ptr
+        return ptr
+    }
+
+    private func startTransport() {
+        if let ptr = ensureHandle() {
+            tlm_bridge_client_start(ptr)
+        }
     }
 
     func stop() {
-        transport?.stop()
+        if let ptr = rawHandle {
+            tlm_bridge_client_stop(ptr)
+        }
+        state = .disconnected
     }
 
     func openBridgeApp() {
-        for bundleID in [BridgeConfig.bridgeBundleID, BridgeConfig.bridgeDevBundleID] {
-            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-                NSWorkspace.shared.openApplication(at: url, configuration: .init(), completionHandler: nil)
-                return
-            }
-        }
+        struct Reply: Decodable { let opened: Bool }
+        _ = try? FFIBridge.call("bridge.openApp") as Reply
     }
 
     func setOptionHoldKey(_ keyCode: Int?) {
-        guard canInsertDirectly, let transport else { return }
-        Task { _ = await transport.call(.setOptionHoldKey(keyCode: keyCode), timeout: .seconds(1)) }
+        guard canInsertDirectly, let ptr = rawHandle else { return }
+        tlm_bridge_client_set_option_key(ptr, keyCode != nil, Int32(keyCode ?? 0))
     }
 
     func setOutputMuted(_ muted: Bool) {
-        guard isConnected, let transport else { return }
-        Task { _ = await transport.call(.setOutputMuted(muted: muted), timeout: .seconds(1)) }
+        guard isConnected, let ptr = rawHandle else { return }
+        tlm_bridge_client_set_muted(ptr, muted)
     }
 
     func fetchDictationSnapshot() async -> DictationDestinationSnapshot {
-        if canInsertDirectly, let transport,
-           let reply = await transport.call(.dictationSnapshot, timeout: .milliseconds(400)),
-           case .dictationSnapshot(let snapshot) = reply {
-            return snapshot
+        guard canInsertDirectly, let ptr = rawHandle else {
+            return DictationDestinationSnapshot(appName: NSWorkspace.shared.frontmostApplication?.localizedName)
         }
-        return DictationDestinationSnapshot(appName: NSWorkspace.shared.frontmostApplication?.localizedName)
+        let addr = UInt(bitPattern: ptr)
+        return await Task.detached(priority: .userInitiated) {
+            guard let raw = tlm_bridge_client_snapshot_json(UnsafeMutableRawPointer(bitPattern: addr)) else {
+                return DictationDestinationSnapshot()
+            }
+            defer { tlm_string_free(raw) }
+            let data = Data(String(cString: raw).utf8)
+            return (try? JSONDecoder().decode(DictationDestinationSnapshot.self, from: data))
+                ?? DictationDestinationSnapshot()
+        }.value
     }
 
-    func runSelection(recordResult: @escaping @Sendable (String) async -> Void,
-                      transform: SelectionTransform) async throws -> SelectionOutcome {
-        if canInsertDirectly, let transport {
-            return try await runBridgedSelection(transport: transport, recordResult: recordResult, transform: transform)
+    func runSelection(
+        recordResult: @escaping @Sendable (String) async -> Void,
+        transform: SelectionTransform
+    ) async throws -> SelectionOutcome {
+        if canInsertDirectly, let ptr = rawHandle {
+            return try await runBridgedSelection(
+                addr: UInt(bitPattern: ptr), recordResult: recordResult, transform: transform
+            )
         }
         return try await runClipboardFallback(recordResult: recordResult, transform: transform)
     }
 
-    func deliverDictation(_ text: String, vocabulary: DictationVocabulary,
-                          languageIdentifiers: [String]) async throws -> Bool {
-        guard canInsertDirectly, let transport else { return false }
-        try Task.checkCancellation()
-        guard let targetReply = await transport.call(.dictationTarget, timeout: .seconds(1)),
-              case .dictationTarget(let target?) = targetReply else {
-            return false
+    func deliverDictation(
+        _ text: String,
+        vocabulary: DictationVocabulary,
+        languageIdentifiers: [String]
+    ) async throws -> Bool {
+        guard canInsertDirectly, let ptr = rawHandle else { return false }
+        let addr = UInt(bitPattern: ptr)
+        let langsData = (try? JSONEncoder().encode(languageIdentifiers)) ?? Data("[]".utf8)
+        let langsJSON = String(data: langsData, encoding: .utf8) ?? "[]"
+        let vocabRaw = vocabulary.rawSource
+        let reply = try await FFIBridge.runCancellableCompletion { ctx, doneCb in
+            let handle = UnsafeMutableRawPointer(bitPattern: addr)
+            return text.withCString { cText in
+                vocabRaw.withCString { cVocab in
+                    langsJSON.withCString { cLangs in
+                        tlm_bridge_client_deliver_dictation_async(handle, cText, cVocab, cLangs, ctx, doneCb)
+                    }
+                }
+            }
         }
-        try Task.checkCancellation()
-        let formatted = DictationInsertion.format(text, context: target.context,
-                                                  vocabulary: vocabulary,
-                                                  languageIdentifiers: languageIdentifiers)
-        guard let deliverReply = await transport.call(.deliverDictation(pid: target.pid, text: formatted),
-                                                      timeout: .seconds(5)),
-              case .delivered(let delivered) = deliverReply else {
-            return false
-        }
-        return delivered
+        if reply["cancelled"] as? Bool == true { throw CancellationError() }
+        return reply["delivered"] as? Bool == true
     }
 
-    private func runBridgedSelection(transport: BridgeConnectionClient,
-                                     recordResult: @escaping @Sendable (String) async -> Void,
-                                     transform: SelectionTransform) async throws -> SelectionOutcome {
-        guard let startReply = await transport.call(.beginSelection, timeout: .seconds(2)),
-              case .selectionStarted(let id, let copiedText) = startReply,
-              let selection = copiedText,
-              !selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return .noSelection
-        }
+    private func runBridgedSelection(
+        addr: UInt,
+        recordResult: @escaping @Sendable (String) async -> Void,
+        transform: SelectionTransform
+    ) async throws -> SelectionOutcome {
+        let started: (id: String, text: String)? = await Task.detached(priority: .userInitiated) {
+            var idPtr: UnsafeMutablePointer<CChar>?
+            var textPtr: UnsafeMutablePointer<CChar>?
+            let ok = tlm_bridge_client_begin_selection(UnsafeMutableRawPointer(bitPattern: addr), &idPtr, &textPtr)
+            defer {
+                if let idPtr { tlm_string_free(idPtr) }
+                if let textPtr { tlm_string_free(textPtr) }
+            }
+            guard ok, let idPtr, let textPtr else { return nil }
+            return (String(cString: idPtr), String(cString: textPtr))
+        }.value
+        guard let started else { return .noSelection }
+        let selectionID = started.id
         do {
-            let result = try await transform(selection)
+            let result = try await transform(started.text)
             try Task.checkCancellation()
             await recordResult(result)
-            guard let finishReply = await transport.call(.finishSelection(id: id, replacement: result),
-                                                         timeout: .seconds(5)),
-                  case .delivered(let delivered) = finishReply else {
-                return .result(result)
+            let reply = try await FFIBridge.runCancellableCompletion { ctx, doneCb in
+                let handle = UnsafeMutableRawPointer(bitPattern: addr)
+                return selectionID.withCString { cID in
+                    result.withCString { cRep in
+                        tlm_bridge_client_finish_selection_async(handle, cID, cRep, ctx, doneCb)
+                    }
+                }
             }
-            return delivered ? .pasted : .result(result)
+            return (reply["delivered"] as? Bool == true) ? .pasted : .result(result)
         } catch {
-            _ = await transport.call(.finishSelection(id: id, replacement: nil), timeout: .seconds(1))
+            let handle = UnsafeMutableRawPointer(bitPattern: addr)
+            selectionID.withCString { cID in
+                tlm_bridge_client_abort_selection(handle, cID)
+            }
             throw error
         }
     }
 
-    private func runClipboardFallback(recordResult: @escaping @Sendable (String) async -> Void,
-                                      transform: SelectionTransform) async throws -> SelectionOutcome {
+    private func runClipboardFallback(
+        recordResult: @escaping @Sendable (String) async -> Void,
+        transform: SelectionTransform
+    ) async throws -> SelectionOutcome {
         guard let copied = readClipboardText(),
               !copied.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return .emptyClipboard
@@ -166,39 +239,15 @@ final class BridgeClient {
         return .result(result)
     }
 
-    private func applyState(_ next: BridgeConnectionClient.ConnectionState) {
+    fileprivate func applyState(connected: Bool, trusted: Bool, version: String?) {
         let previousDirect = canInsertDirectly
-        state = next
+        state = connected
+            ? .connected(accessibilityTrusted: trusted, version: version ?? "dev")
+            : .disconnected
         if previousDirect != canInsertDirectly {
-            bridgeClientLog.notice("Bridge direct insertion availability: \(self.canInsertDirectly)")
             onAvailabilityChanged?()
         }
     }
-
-    private func handleEvent(_ event: BridgePushEvent) {
-        if case .optionAction(let action) = event {
-            onOptionAction?(action)
-        }
-    }
-}
-
-// Forwards capture-queue mute transitions to Bridge only when state changes.
-final class BridgeDictationMute: DictationMuting {
-    private var muted = false
-
-    func engage() {
-        guard !muted else { return }
-        muted = true
-        Task { @MainActor in BridgeClient.shared.setOutputMuted(true) }
-    }
-
-    func release() {
-        guard muted else { return }
-        muted = false
-        Task { @MainActor in BridgeClient.shared.setOutputMuted(false) }
-    }
-
-    func recoverInterrupted() {}
 }
 
 struct BridgeIntegrationSection: View {

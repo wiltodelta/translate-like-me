@@ -1,9 +1,10 @@
 ---
 paths:
+  - "crates/**"
   - "Sources/**"
   - "Resources/**"
   - "Tests/**"
-description: App architecture -- the status item and its standard NSMenu, settings panes, language pairs and Rewrite presets, the Carbon global hotkey path, selection validation and clipboard ownership, Claude/Codex/Grok/Antigravity provider and model resolution, the on-device MLX engine, and update checking
+description: App architecture -- Rust core/platform/FFI workspace (`tlm-platform`, `tlm-core`, `tlm-ffi` -> `CTlmFFI`), the status item and its standard NSMenu, settings panes, language pairs and Rewrite presets, the Carbon global hotkey path, selection validation and clipboard ownership, Claude/Codex/Grok/Antigravity provider and model resolution, the on-device MLX engine, and update checking
 ---
 
 # Architecture
@@ -187,14 +188,14 @@ Read before editing this domain.
   the paste destination, and whether and when it read the paste. They record
   metadata only, never text.
   Filter by process id when both installed and dev copies run.
-- `ProcessRunner` concurrently drains stdout/stderr and writes stdin through
-  DispatchIO. A run is cancellable, with a 120-second translation deadline,
+- `tlm_platform::run_process` concurrently drains stdout/stderr and writes stdin
+  over non-blocking pipes with `poll(2)`. A run is cancellable, with a 120-second translation deadline,
   10-second status/lookup deadlines and an 8 MiB combined-output cap. Cancellation
-  and timeout kill the owned process group when isolated, otherwise the child,
-  close its streams and await termination. Status transport failures remain
+  and timeout kill the owned process group (`setpgid(0, 0)`),
+  close its streams and reap exit status (or reap in the background after early answer). Status transport failures remain
   failures rather than being reported as a signed-out account. claude, codex
   and grok answer before they exit, so translations read their JSON
-  event streams (`CLIStreams.swift`) and `run(answered:)` returns at the
+  event streams (`crates/tlm-core/src/harness/streams.rs`) and `is_answered` returns at the
   answer, leaving the child to exit or be killed at the deadline. A failure
   still waits for the exit status and reaches `FailureDetail` in the shape of
   the CLI's plain output (claude's result text, codex's `ERROR:` lines).
@@ -274,9 +275,9 @@ Read before editing this domain.
   its own config, and its default model (for the "Default (…)" label and the
   Effort picker) is the "Default model:" line of `grok models`, the sign-in
   probe, cached in `Settings.grokDefaultModel`; agy runs the model selected in
-  it, which it does not print. Explicit `CLIAdapting` implementations in
-  `CLIEngines.swift` construct `CLIInvocation`s; `ProcessRunner` and the existing
-  stream parsers execute them. `CLIAdapterTests` verify the Settings-to-process
+  it, which it does not print. Explicit adapters in
+  `crates/tlm-core/src/harness/adapters.rs` (`CliEngines` / `CliInvocation`) construct `CliInvocation`s; `tlm_platform::run_process` and `crates/tlm-core/src/harness/streams.rs`
+  execute them. `crates/tlm-core/tests/cli_and_streams_tests.rs` verifies the Settings-to-process
   contract with synthetic subprocesses. `EngineProbe` accepts the bounded
   Hello-to-Hola smoke result, not arbitrary nonempty text; quality is measured
   separately by opt-in `ProviderEvaluationTests`. See `docs/provider-support.md`
@@ -298,7 +299,7 @@ Read before editing this domain.
   every run stays in its history (`~/.gemini/antigravity-cli`), kept by
   decision.
 - Exhausted-limit failures surface as `LimitReachedError`: `LimitDetector`
-  (LimitReached.swift) matches real CLI payloads, API quota bodies included (claude prints its limit
+  (`crates/tlm-core/src/translator.rs`) matches real CLI payloads, API quota bodies included (claude prints its limit
   line on stdout, codex on stderr, agy "Individual quota reached" on stderr;
   grok's limit payload is not yet captured)
   and `PopupController.showLimitReached` shows the engine's reset time with an
@@ -308,10 +309,10 @@ Read before editing this domain.
   `AppUpdater` so `TLM_EDITION=mas` omits Sparkle linkage cleanly). Packaging and
   keys: `docs/build-and-release.md`.
 - Two shipping editions (`AppEdition`: `.direct` and `.appStore`) share the
-  codebase plus `TranslateLikeMeBridgeKit` (shared `SelectionTarget`,
-  `SelectionService`, `PasteDelivery`, `SelectionWorkflow`, `OptionKeyGesture`,
-  `DictationOutputMute`, `KeyboardLayout`, and the `AF_UNIX` App Group IPC
-  `BridgeServer` / `BridgeConnectionClient` / `BridgeHostCoordinator`).
+  Rust `tlm-platform` / `tlm-core` / `tlm-ffi` workspace (`CTlmFFI`) plus
+  `TranslateLikeMeBridgeKit` (`FFIBridge`, `SelectionTarget`, `SelectionService`,
+  `OptionKeyGesture`, `KeyboardLayout`, `BridgeConfig`, and `BridgeHostServer`
+  backed by Rust `RunningBridgeServer` / `BridgeHostCoordinator` / `BridgeClientController`).
   `.direct` stays a single unsandboxed Developer ID bundle. `.appStore`
   (`com.wiltodelta.translatelikeme.mas`, `App Sandbox`) uses local models only,
   hides Sparkle and CLI pickers, never prompts for Accessibility itself

@@ -170,7 +170,8 @@ def main():
         if not (folder / "models").exists():
             run(["/bin/cp", "-cR", args.cache_source, folder / "models"], timeout=60)
             save(folder / "cache-cloned.json", {"source": str(args.cache_source), "writesToSource": False})
-        paths = [Path(__file__), ROOT / "Sources/TranslateLikeMe/DictationAudioLoader.swift",
+        paths = [Path(__file__), ROOT / "crates/tlm-core/src/audio/mod.rs",
+                 ROOT / "crates/tlm-platform/src/audio_hal.rs",
                  ROOT / "Sources/TranslateLikeMe/DictationEngine.swift",
                  ROOT / "Tests/TranslateLikeMeTests/DictationPipelineComparisonTests.swift"]
         signature = {str(file): hashlib.sha256(file.read_bytes()).hexdigest() for file in paths}

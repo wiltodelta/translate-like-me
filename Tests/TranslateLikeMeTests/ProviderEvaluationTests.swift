@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import MLX
+import TranslateLikeMeBridgeKit
 import XCTest
 @testable import TranslateLikeMe
 
@@ -95,19 +96,28 @@ final class ProviderEvaluationTests: XCTestCase {
             throw XCTSkip("Local evaluations need an isolated model clone and a built metallib")
         }
         GPU.metallib = URL(fileURLWithPath: library)
-        let files = LocalModelFiles(base: URL(fileURLWithPath: base),
-                                    availableStorage: LocalModelFiles.live.availableStorage)
+        let files = LocalModelFiles(base: URL(fileURLWithPath: base))
         guard files.isInstalled(model) else { throw LocalModelError.notDownloaded(model) }
         return LocalEngine(files: files)
     }
 
     private func version(provider: Provider?, model: LocalModel?) async throws -> String {
         if let model { return model.repositories.map(\.revision).joined(separator: ",") }
-        guard let provider, let binary = await Translator.binaryPath(name: provider.cliBinaryName) else {
+        struct BinaryReply: Decodable { let path: String? }
+        guard let provider,
+              let reply: BinaryReply = try? FFIBridge.callDict(
+                  "translator.resolveBinary",
+                  ["name": provider.cliBinaryName]
+              ),
+              let binary = reply.path else {
             return "CLI not installed"
         }
-        let output = try await ProcessRunner.run(binary: binary, arguments: ["--version"],
-            environment: Translator.toolEnvironment(), deadline: ProcessRunner.deadline(after: 10))
+        let output = try runTestSubprocess(
+            binary: binary,
+            arguments: ["--version"],
+            environment: Translator.toolEnvironment(),
+            timeoutSeconds: 10
+        )
         return (output.stdout + output.stderr).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -140,9 +150,15 @@ final class ProviderEvaluationTests: XCTestCase {
     }
 
     private func unavailable(_ error: Error) -> Bool {
+        struct DetectorReply: Decodable { let isSignInError: Bool }
         switch error {
-        case is LimitReachedError, TranslatorError.binaryNotFound, TranslatorError.notSignedIn: true
-        default: SignInDetector.matches(error.localizedDescription)
+        case is LimitReachedError, TranslatorError.binaryNotFound, TranslatorError.notSignedIn: return true
+        default:
+            let reply: DetectorReply? = try? FFIBridge.callDict(
+                "harness.detectors",
+                ["text": error.localizedDescription]
+            )
+            return reply?.isSignInError ?? false
         }
     }
 
@@ -160,9 +176,37 @@ final class ProviderEvaluationTests: XCTestCase {
             }
         }
         let provider = try XCTUnwrap(provider)
+        let resolution = try XCTUnwrap(config)
         let system = sample.rewrite ? Rewrite.systemPrompt(preset: preset) : Translator.systemPrompt(pair: pair)
-        return try await CLIEngines.run(system: system, text: sample.text, provider: provider,
-                                        resolution: try XCTUnwrap(config))
+        struct BinaryReply: Decodable { let path: String? }
+        let binReply: BinaryReply = try FFIBridge.callDict(
+            "translator.resolveBinary",
+            ["name": provider.cliBinaryName]
+        )
+        guard let binary = binReply.path else { throw TranslatorError.binaryNotFound(provider.cliBinaryName) }
+        struct RunParams: Encodable {
+            let provider: String
+            let binary: String
+            let system: String
+            let text: String
+            let choice: HarnessChoice
+        }
+        struct RunReply: Decodable, Sendable {
+            let text: String?
+            let translatorError: RustTranslatorErrorDTO?
+        }
+        let reply: RunReply = try await FFIBridge.callAsync(
+            "cli.run",
+            params: RunParams(
+                provider: provider.rawValue,
+                binary: binary,
+                system: system,
+                text: sample.text,
+                choice: resolution.choice
+            )
+        )
+        if let errDTO = reply.translatorError { throw TranslatorError.decode(from: errDTO) }
+        return reply.text ?? ""
     }
 
     private func save(_ rows: [[String: Any]], versions: [String: String], suiteHash: String, to path: String) throws {

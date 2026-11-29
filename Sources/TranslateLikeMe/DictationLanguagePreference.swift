@@ -1,109 +1,135 @@
 import Foundation
 
-// A bounded preference, not a language lock or a calibrated confidence threshold.
-// Resolve the supported subset against the active engine's inventory so mixed pairs
-// still prioritize supported languages while malformed identifiers stay unrestricted.
 struct DictationLanguagePreference: Sendable {
     static let logWeight = log(Float(4))
     static let shortWhisperLogWeight = log(Float(20))
     static let shortQwenLogWeight = log(Float(64))
-    // Up to four 256 ms Silero speech windows (~1.15 s at 16 kHz) cover 1-3 syllable
-    // utterances while leaving multi-word phrases in outside languages at normal weight.
     static let shortSpeechSamples = 18_432
+
+    private struct IdsReply: Decodable { let identifiers: [String] }
+    private struct PrefReply: Decodable {
+        let codes: [String]
+        let resolvedCodes: [String]?
+        let resolvedNames: [String]?
+    }
 
     @MainActor
     static var configuredIdentifiers: [String] {
-        identifiers(in: Settings.languagePairs, fallbackSuggestions: Languages.systemSuggestions)
+        let reply: IdsReply? = try? FFIBridge.call("dictation.configuredLanguages")
+        return reply?.identifiers ?? []
     }
 
     static func resolveConfiguredIdentifiers() async -> [String] {
-        let configured = identifiers(in: Settings.languagePairs)
-        if !configured.isEmpty { return configured }
-        return await MainActor.run { Languages.systemSuggestions.filter { !$0.isEmpty } }
+        await MainActor.run { configuredIdentifiers }
     }
 
-    static func identifiers(in pairs: [LanguagePair],
-                            fallbackSuggestions: @autoclosure () -> [String] = []) -> [String] {
-        let configured = pairs.flatMap { [$0.first, $0.second] }.filter { !$0.isEmpty }
-        return configured.isEmpty ? fallbackSuggestions().filter { !$0.isEmpty } : configured
+    static func identifiers(
+        in pairs: [LanguagePair],
+        fallbackSuggestions: @autoclosure () -> [String] = []
+    ) -> [String] {
+        struct Params: Encodable {
+            let pairs: [LanguagePair]
+            let fallback: [String]
+        }
+        let fallback = pairs.allSatisfy { $0.first.isEmpty && $0.second.isEmpty } ? fallbackSuggestions() : []
+        let reply: IdsReply? = try? FFIBridge.call(
+            "dictation.identifiersForPairs",
+            params: Params(pairs: pairs, fallback: fallback)
+        )
+        return reply?.identifiers ?? []
     }
+
+    let rawIdentifiers: [String]
     let codes: Set<String>
-    private let hasUnresolvedIdentifiers: Bool
 
     init(identifiers: [String]) {
-        let parsed = identifiers.compactMap(Self.languageCode)
-        codes = Set(parsed)
-        hasUnresolvedIdentifiers = parsed.count != identifiers.count
+        rawIdentifiers = identifiers
+        let reply: PrefReply? = try? FFIBridge.callDict("dictation.languagePref", ["identifiers": identifiers])
+        codes = Set(reply?.codes ?? [])
     }
 
     func resolvedCodes(supported: Set<String>) -> Set<String> {
-        guard !hasUnresolvedIdentifiers else { return [] }
-        let inventory = supported.sorted()
-        let native = codes.compactMap { code in
-            inventory.first { Self.languageCode($0) == code }
-        }
-        return Set(native)
-    }
-
-    // Foundation's registry handles aliases such as tl/fil, jw/jv, iw/he and no/nb.
-    // Match canonical identities, but return the actual IDs in the model's tokenizer.
-    private static func languageCode(_ identifier: String) -> String? {
-        let canonical = Locale.canonicalLanguageIdentifier(from: identifier.replacingOccurrences(of: "_", with: "-"))
-        return Locale.Language(identifier: canonical).languageCode?.identifier
+        let reply: PrefReply? = try? FFIBridge.callDict("dictation.languagePref", [
+            "identifiers": rawIdentifiers,
+            "supportedCodes": Array(supported)
+        ])
+        return Set(reply?.resolvedCodes ?? [])
     }
 
     func resolvedNames(supported: [String]) -> Set<String> {
-        guard !hasUnresolvedIdentifiers else { return [] }
-        let english = Locale(identifier: "en")
-        let names = codes.compactMap { english.localizedString(forLanguageCode: $0) }
-        let inventory = Dictionary(supported.map { ($0.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
-        let resolved = names.compactMap { inventory[$0.lowercased()] }
-        return Set(resolved)
+        let reply: PrefReply? = try? FFIBridge.callDict("dictation.languagePref", [
+            "identifiers": rawIdentifiers,
+            "supportedNames": supported
+        ])
+        return Set(reply?.resolvedNames ?? [])
     }
 }
 
-// Prefixes come from the active tokenizer, including multi-token language names.
-// Stop biasing as soon as the language is complete or generation leaves its prefix.
-struct DictationLanguagePrefix: Sendable {
+struct DictationLanguagePrefix: Codable, Sendable {
+    private struct StepReply: Decodable {
+        let nextTokens: [Int]
+        let noSpeechToken: Int?
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case start, preferred, noSpeech, logWeight
+    }
+
     let start: [Int]
     let preferred: [[Int]]
     let noSpeech: [Int]
     let logWeight: Float
+    let noSpeechBoost: Float
+    let reach: Int
 
-    init(start: [Int], preferred: [[Int]], noSpeech: [Int] = [],
-         logWeight: Float = DictationLanguagePreference.logWeight) {
+    init(
+        start: [Int],
+        preferred: [[Int]],
+        noSpeech: [Int] = [],
+        logWeight: Float = DictationLanguagePreference.logWeight
+    ) {
         self.start = start
         self.preferred = preferred
         self.noSpeech = noSpeech
         self.logWeight = logWeight
+        let boost = (!preferred.isEmpty && !noSpeech.isEmpty && logWeight > DictationLanguagePreference.logWeight)
+            ? (logWeight - DictationLanguagePreference.logWeight)
+            : 0
+        self.noSpeechBoost = boost
+        let prefReach = preferred.map(\.count).max() ?? 0
+        self.reach = boost > 0 ? max(prefReach, noSpeech.count) : prefReach
     }
 
-    // Keep Qwen's `language None` margin relative to preferred languages unchanged at
-    // `log(4)` when short-utterance preference raises spoken candidates over 3rd languages.
-    var noSpeechBoost: Float {
-        guard !preferred.isEmpty, !noSpeech.isEmpty,
-              logWeight > DictationLanguagePreference.logWeight else { return 0 }
-        return logWeight - DictationLanguagePreference.logWeight
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            start: try container.decode([Int].self, forKey: .start),
+            preferred: try container.decode([[Int]].self, forKey: .preferred),
+            noSpeech: try container.decode([Int].self, forKey: .noSpeech),
+            logWeight: try container.decode(Float.self, forKey: .logWeight)
+        )
     }
 
-    // From this many generated tokens on, no preference can apply.
-    var reach: Int {
-        let preferredReach = preferred.map(\.count).max() ?? 0
-        return noSpeechBoost > 0 ? max(preferredReach, noSpeech.count) : preferredReach
+    func step(after generated: [Int]) -> (nextTokens: Set<Int>, noSpeechToken: Int?) {
+        guard generated.count < reach else { return ([], nil) }
+        struct Params: Encodable {
+            let prefix: DictationLanguagePrefix
+            let generated: [Int]
+        }
+        guard let reply: StepReply = try? FFIBridge.call(
+            "dictation.languagePrefixStep",
+            params: Params(prefix: self, generated: generated)
+        ) else {
+            return ([], nil)
+        }
+        return (Set(reply.nextTokens), reply.noSpeechToken)
     }
 
     func nextTokens(after generated: [Int]) -> Set<Int> {
-        guard generated.starts(with: start),
-              !preferred.contains(generated) else { return [] }
-        return Set(preferred.compactMap { path in
-            guard path.starts(with: generated), path.count > generated.count else { return nil }
-            return path[generated.count]
-        })
+        step(after: generated).nextTokens
     }
 
     func noSpeechToken(after generated: [Int]) -> Int? {
-        guard noSpeechBoost > 0, generated.starts(with: start),
-              noSpeech.starts(with: generated), noSpeech.count > generated.count else { return nil }
-        return noSpeech[generated.count]
+        step(after: generated).noSpeechToken
     }
 }

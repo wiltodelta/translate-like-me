@@ -17,11 +17,32 @@ import time
 log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path.home() / "Library/Application Support/com.wiltodelta.translatelikeme.dev/Dictation"
-SOURCES = [ROOT / "scripts/DictationBenchmark.swift"] + [
-    ROOT / "Sources/TranslateLikeMe" / (name + ".swift") for name in
-    ["DictationEngine", "DictationModel", "ModelSnapshot", "DictationSpeechDetector",
-     "DictationQwen", "DictationQwenDecoding", "MLXKernels", "Logging"]
-]
+COMPARISON_SOURCES = (
+    [ROOT / "scripts/DictationBenchmark.swift"]
+    + [
+        ROOT / "Sources/TranslateLikeMe" / (name + ".swift")
+        for name in [
+            "DictationEngine",
+            "DictationFluidSpeech",
+            "DictationLanguagePreference",
+            "DictationModel",
+            "DictationQwen",
+            "DictationQwenDecoding",
+            "DictationSpeechDetector",
+            "DictationVocabulary",
+            "Languages",
+            "MLXKernels",
+        ]
+    ]
+)
+SOURCES = (
+    COMPARISON_SOURCES
+    + sorted((ROOT / "Sources/TranslateLikeMeBridgeKit").glob("*.swift"))
+    + [
+        ROOT / "crates/tlm-core/src/audio/mod.rs",
+        ROOT / "crates/tlm-core/src/dictation/pipeline.rs",
+    ]
+)
 
 
 def run(arguments, *, timeout=600, log_file=None):
@@ -108,9 +129,11 @@ def runtime_pins():
 def build(output, *, entrypoint=None):
     """Let SwiftPM link comparison runtimes and C dependencies with the app's pins."""
     package = output / "package"
+    shutil.copytree(ROOT / "Sources/CTlmFFI", package / "Sources/CTlmFFI")
+    shutil.copytree(ROOT / "Sources/TranslateLikeMeBridgeKit", package / "Sources/TranslateLikeMeBridgeKit")
     sources = package / "Sources/Comparison"
     sources.mkdir(parents=True)
-    for file in SOURCES:
+    for file in COMPARISON_SOURCES:
         source = file.read_text()
         if entrypoint and file.name == "DictationBenchmark.swift":
             assert source.count("@main\n") == 1
@@ -125,16 +148,31 @@ def build(output, *, entrypoint=None):
         traits = ", traits: []" if identity == "fluidaudio" else ""
         dependencies.append('.package(url: "%s", revision: "%s"%s)' %
                             (pin["location"], pin["state"]["revision"], traits))
+    ffi_dir = str((ROOT / "target/swift-ffi").resolve())
+    manifest = (ROOT / "Package.swift").read_text()
+    flags_match = re.search(r"(let rustFFILinkerFlags: \[LinkerSetting\] = \[[\s\S]*?\n\])", manifest)
+    if not flags_match:
+        raise RuntimeError("Missing rustFFILinkerFlags in Package.swift")
+    rust_linker_decl = flags_match.group(1).replace(
+        'Context.packageDirectory + "/target/swift-ffi"', json.dumps(ffi_dir)
+    )
     (package / "Package.swift").write_text('''// swift-tools-version: 6.2
 import PackageDescription
+%s
 let package = Package(name: "DictationComparison", platforms: [.macOS(.v15)], dependencies: [
     %s
-], targets: [.executableTarget(name: "Comparison", dependencies: [
-    .product(name: "FluidAudio", package: "FluidAudio"),
-    .product(name: "MLXAudioSTT", package: "mlx-audio-swift"),
-    .product(name: "MLX", package: "mlx-swift"),
-    .product(name: "WhisperKit", package: "argmax-oss-swift")])])
-''' % ",\n    ".join(dependencies))
+], targets: [
+    .target(name: "CTlmFFI", path: "Sources/CTlmFFI", publicHeadersPath: "include"),
+    .target(name: "TranslateLikeMeBridgeKit", dependencies: ["CTlmFFI"], path: "Sources/TranslateLikeMeBridgeKit",
+            linkerSettings: rustFFILinkerFlags),
+    .executableTarget(name: "Comparison", dependencies: [
+        "TranslateLikeMeBridgeKit",
+        .product(name: "FluidAudio", package: "FluidAudio"),
+        .product(name: "MLXAudioSTT", package: "mlx-audio-swift"),
+        .product(name: "MLX", package: "mlx-swift"),
+        .product(name: "WhisperKit", package: "argmax-oss-swift")])
+])
+''' % (rust_linker_decl, ",\n    ".join(dependencies)))
     with (output / "build.log").open("w") as build_log:
         run(["swift", "build", "--package-path", package, "-c", "release", "-j", "4",
              "--build-system", "native"], log_file=build_log)

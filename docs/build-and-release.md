@@ -6,6 +6,12 @@ the [user guide](user-guide.md). This file carries the engineering procedures.
 
 ## Local build
 
+Core domain logic, CLI execution and stream parsing, Hugging Face snapshot verification,
+audio capture/resampling, Accessibility/pasteboard delivery, global shortcuts, and the
+App Group UNIX bridge live in a Rust workspace (`Cargo.toml`: `tlm-platform`, `tlm-core`,
+and `tlm-ffi`, compiled as `aarch64-apple-darwin` static library `target/swift-ffi/libtlm_ffi.a`
+and linked into Swift via the `CTlmFFI` C module), paired with the native SwiftUI/AppKit UI
+and thin Apple Silicon MLX / WhisperKit / Core ML execution adapters.
 The app manifest uses SwiftPM tools 6.2 and Swift 6 language mode, with macOS 15
 support. MLX Swift 0.32.3 requires a Swift 6.3 compiler (Xcode 26.6 or later).
 Collections 1.7 supports Swift 6.2.4+ through its versioned
@@ -163,8 +169,11 @@ Automated via GitHub Actions ([`.github/workflows/build.yml`](../.github/workflo
    line, is the release notes in Markdown. The workflow refuses a tag that is
    not `vX.Y.Z` or not above every earlier tag: Sparkle offers only a higher
    version, so a lower number never reaches anybody on the newer release.
-3. The workflow runs SwiftLint and tests, verifies `EDITION=mas ./build.sh`
-   compiles cleanly without Sparkle linkage, imports the Developer ID
+3. The workflow checks `cargo fmt`, the 500-line `.rs` cap across `crates/`,
+   `cargo clippy --workspace --all-targets -- -D warnings`,
+   `osv-scanner --lockfile=Cargo.lock`, and `cargo test --workspace`, builds
+   `target/swift-ffi/libtlm_ffi.a`, runs SwiftLint and `swift test`, verifies
+   `EDITION=mas ./build.sh` compiles cleanly without Sparkle linkage, imports the Developer ID
    identity and the notarytool profile into a temporary keychain, builds and
    signs both `RELEASE=1 ./build.sh` and `RELEASE=1 EDITION=bridge ./build.sh`
    (which stamp `X.Y.Z` from the tag), notarizes and staples both via

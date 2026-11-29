@@ -1,5 +1,4 @@
 import os
-import ServiceManagement
 import SwiftUI
 
 public extension Logger {
@@ -17,17 +16,19 @@ public extension Color {
 }
 
 public enum ServiceLoginItem {
+    private struct StatusReply: Decodable {
+        let enabled: Bool
+        let requiresApproval: Bool?
+    }
+
     public static var isEnabled: Bool {
-        SMAppService.mainApp.status == .enabled
+        let reply: StatusReply? = try? FFIBridge.call("platform.loginItem")
+        return reply?.enabled ?? false
     }
 
     // Returns whether System Settings still requires manual user approval.
     public static func update(_ enabled: Bool) throws -> Bool {
-        if enabled {
-            try SMAppService.mainApp.register()
-        } else {
-            try SMAppService.mainApp.unregister()
-        }
-        return enabled && SMAppService.mainApp.status == .requiresApproval
+        let reply: StatusReply = try FFIBridge.callDict("platform.loginItem", ["setEnabled": enabled])
+        return reply.requiresApproval ?? false
     }
 }

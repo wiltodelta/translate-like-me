@@ -1,128 +1,80 @@
 import Foundation
-@preconcurrency import WhisperKit
 
-// The downloaded translation models, private to this bundle id like the
-// dictation models. A download is verified once, against the pinned revision's
-// Hub hashes (ModelSnapshot), and leaves a marker; a launch then checks only the
-// marker and each file's exact size, since hashing 6.7 GB would take seconds.
+struct RustLocalModelErrorDTO: Decodable, Sendable {
+    let kind: String
+    let model: LocalModel?
+    let bytes: Int64?
+    let message: String?
+}
+
 struct LocalModelFiles: Sendable {
-    let base: URL
-    let availableStorage: @Sendable (URL) throws -> Int64
+    let base: URL?
+    let availableStorage: (@Sendable (URL) throws -> Int64)?
 
-    static let live = LocalModelFiles(
-        base: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.wiltodelta.translatelikeme.dev")
-            .appendingPathComponent("Translation", isDirectory: true),
-        availableStorage: { url in
-            let values = try url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-            guard let bytes = values.volumeAvailableCapacityForImportantUsage else {
-                throw CocoaError(.fileReadUnknown)
-            }
-            return bytes
-        })
-
-    // Downloads leave this much free beside the model, for the system and the
-    // apps being translated from.
+    static let live = LocalModelFiles(base: nil)
     static let storageMargin: Int64 = 2_000_000_000
 
-    // Each repository is a snapshot of its own.
-    private func root(of part: LocalModelRepository) -> URL {
-        ModelDownloader(config: part.source).localRepoLocation(downloadBase: base)
+    init(base: URL? = nil, availableStorage: (@Sendable (URL) throws -> Int64)? = nil) {
+        self.base = base
+        self.availableStorage = availableStorage
     }
 
-    func root(for model: LocalModel) -> URL { root(of: model.repositories[0]) }
-
-    func drafterRoot(for model: LocalModel) -> URL? { model.drafter.map(root(of:)) }
-
-    // Outside the snapshot, which ModelSnapshot treats as model files only.
-    private func marker(for model: LocalModel) -> URL {
-        base.appendingPathComponent("\(model.rawValue).verified")
-    }
-
-    // One revision per line, so a model alone writes just its revision.
     static func verifiedRevisions(_ model: LocalModel) -> String {
-        model.repositories.map(\.revision).joined(separator: "\n")
+        model.verifiedRevisions
+    }
+
+    private func info(for model: LocalModel) -> LocalModelInfoDTO? {
+        model.queryInfo(base: base)
+    }
+
+    func root(for model: LocalModel) -> URL {
+        if let path = info(for: model)?.root {
+            return URL(fileURLWithPath: path)
+        }
+        return FileManager.default.temporaryDirectory
+    }
+
+    func drafterRoot(for model: LocalModel) -> URL? {
+        info(for: model)?.drafterRoot.map { URL(fileURLWithPath: $0) }
     }
 
     func isInstalled(_ model: LocalModel) -> Bool {
-        guard (try? String(contentsOf: marker(for: model), encoding: .utf8)) == Self.verifiedRevisions(model) else {
-            return false
-        }
-        return model.repositories.allSatisfy { part in part.files.allSatisfy { has($0, in: root(of: part)) } }
+        info(for: model)?.isInstalled ?? false
     }
 
-    // Bytes still to fetch: a resumed download keeps what is already there.
     func remainingBytes(_ model: LocalModel) -> Int64 {
-        model.repositories.reduce(0) { total, part in
-            let root = root(of: part)
-            return part.files.reduce(total) { $0 + (has($1, in: root) ? 0 : $1.bytes) }
-        }
+        info(for: model)?.remainingBytes ?? model.downloadBytes
     }
 
-    private func has(_ file: (name: String, bytes: Int64), in root: URL) -> Bool {
-        let values = try? root.appendingPathComponent(file.name).resourceValues(forKeys: [.fileSizeKey])
-        return values?.fileSize.map(Int64.init) == file.bytes
-    }
-
-    // One file at a time, so progress follows bytes: the Hub client weighs each
-    // file equally, and one Gemma 4 12B shard is 5.4 of its 7.0 GB.
     func download(_ model: LocalModel, progress: @escaping @Sendable (Double) -> Void) async throws {
-        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        let needed = remainingBytes(model)
-        guard try availableStorage(base) >= needed + Self.storageMargin else {
-            throw LocalModelError.insufficientStorage(needed + Self.storageMargin)
+        struct DownloadReply: Decodable, Sendable {
+            let ok: Bool?
+            let localModelError: RustLocalModelErrorDTO?
         }
-        try? FileManager.default.removeItem(at: marker(for: model))
-        let total = Double(model.downloadBytes)
-        var done: Int64 = 0
-        for part in model.repositories {
-            let root = root(of: part)
-            let source = part.source
-            let snapshot = ModelSnapshot(root: root, revision: source.revision, variant: "",
-                                         required: part.files.map(\.name))
-            let start = done
-            do {
-                _ = try await snapshot.prepare(download: true) {
-                    let hub = HubApiWrapper(downloadBase: base, endpoint: source.endpoint)
-                    var fetched = start
-                    // ModelSnapshot removed every file failing its hash, so one
-                    // of the full size is good and needs no Hub request.
-                    // An interrupted file is not counted as done, so a resumed
-                    // download never shows its bar full.
-                    for file in part.files {
-                        if !has(file, in: root) {
-                            let before = Double(fetched)
-                            _ = try await hub.snapshot(from: .init(id: source.modelRepo), revision: source.revision,
-                                                       matching: [file.name]) {
-                                progress((before + $0.fractionCompleted * Double(file.bytes)) / total)
-                            }
-                        }
-                        fetched += file.bytes
-                        progress(Double(fetched) / total)
-                    }
-                }
-            } catch is ModelSnapshot.Incomplete {
-                throw LocalModelError.incomplete
-            }
-            done += part.files.reduce(0) { $0 + $1.bytes }
+        var params: [String: Any] = ["model": model.rawValue]
+        if let base { params["base"] = base.path }
+        if let availableStorage {
+            let probe = base ?? FileManager.default.temporaryDirectory
+            params["availableStorageOverride"] = try availableStorage(probe)
         }
-        try Self.verifiedRevisions(model).write(to: marker(for: model), atomically: true, encoding: .utf8)
+        let reply: DownloadReply = try await FFIBridge.callAsyncDict(
+            "localModels.download",
+            params,
+            progress: progress
+        )
+        if let errDTO = reply.localModelError {
+            throw LocalModelError.decode(from: errDTO)
+        }
     }
 
     func remove(_ model: LocalModel) throws {
-        try? FileManager.default.removeItem(at: marker(for: model))
-        for part in model.repositories {
-            let root = root(of: part)
-            if FileManager.default.fileExists(atPath: root.path) { try FileManager.default.removeItem(at: root) }
-        }
+        var params: [String: Any] = ["model": model.rawValue]
+        if let base { params["base"] = base.path }
+        try FFIBridge.callVoid("localModels.remove", params)
     }
 }
 
-extension LocalModelRepository {
-    var source: ModelDownloadConfig { ModelDownloadConfig(modelRepo: repository, revision: revision) }
-}
-
-enum LocalModelError: LocalizedError {
+enum LocalModelError: LocalizedError, Equatable {
     case notDownloaded(LocalModel)
     case insufficientMemory(LocalModel)
     case insufficientStorage(Int64)
@@ -148,6 +100,25 @@ enum LocalModelError: LocalizedError {
             String(localized: "The local model did not finish its answer. Select less text and try again.")
         case .incomplete:
             String(localized: "The download was incomplete or damaged. Download it again.")
+        }
+    }
+
+    static func decode(from dto: RustLocalModelErrorDTO) -> Error {
+        switch dto.kind {
+        case "notDownloaded":
+            LocalModelError.notDownloaded(dto.model ?? .gemma4Model12B)
+        case "insufficientMemory":
+            LocalModelError.insufficientMemory(dto.model ?? .gemma4Model12B)
+        case "insufficientStorage":
+            LocalModelError.insufficientStorage(dto.bytes ?? 0)
+        case "incomplete":
+            LocalModelError.incomplete
+        case "outputLimit":
+            LocalModelError.outputLimit
+        case "cancelled":
+            CancellationError()
+        default:
+            LocalModelError.downloadFailed(dto.message ?? "")
         }
     }
 

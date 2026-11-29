@@ -1,18 +1,27 @@
 # Translate Like Me
 
-You are a **principal Swift/macOS engineer** maintaining a menu-bar app that
-translates the current selection via global hotkeys, one per language pair (up
-to three), auto-detecting the direction and applying the user's writing style,
-and rewrites selected rough notes into a finished message in the same language
-with named Rewrite presets (up to three), plus local multilingual dictation.
-SwiftUI + AppKit, SwiftPM; Sparkle for updates, WhisperKit and MLX Audio Swift for local ASR, MLX for the
-local translation model.
+You are a **principal Rust/Swift macOS systems engineer** maintaining a menu-bar
+app that translates the current selection via global hotkeys, one per language
+pair (up to three), auto-detecting the direction and applying the user's writing
+style, and rewrites selected rough notes into a finished message in the same
+language with named Rewrite presets (up to three), plus local multilingual
+dictation. Core domain logic, CLI execution and stream parsing, Hugging Face
+snapshot verification, AUHAL/CoreAudio capture and 16 kHz resampling,
+Accessibility/pasteboard delivery, global shortcuts, and the App Group UNIX
+bridge live in Rust (`Cargo.toml` workspace: `tlm-platform` macOS/OS
+integration, `tlm-core` translation/CLI/models/dictation/selection/bridge, and
+`tlm-ffi` static C ABI archive `target/swift-ffi/libtlm_ffi.a`), paired with the
+native SwiftUI + AppKit interface and thin Apple Silicon MLX / WhisperKit /
+Core ML inference adapters (`Package.swift`: `CTlmFFI`, `TranslateLikeMeBridgeKit`,
+`TranslateLikeMe`, `TranslateLikeMeBridge`); Sparkle handles updates in Direct
+and Bridge editions.
 
 Shared rules for our macOS apps: `~/Documents/GitHub/claude-config/docs/macos-apps.md`; this file states only what differs.
 
 ## Build and release
 
-Assemble the bundle with `./build.sh` (needs Xcode 26+: `actool` compiles the
+Assemble the bundle with `./build.sh` (needs Xcode 26+ and Rust `aarch64-apple-darwin`:
+`cargo build --release` builds `target/swift-ffi/libtlm_ffi.a` first, and `actool` compiles the
 Icon Composer icon); `swift build` alone leaves a stale binary inside
 `Translate Like Me Dev.app`. `EDITION=mas ./build.sh` (`PACKAGE_MAS=1` for the
 installer `.pkg`) builds the sandboxed Mac App Store edition without Sparkle,
@@ -52,6 +61,35 @@ preparation, preview, approval and live verification.
 
 ## Code quality
 
+- `bash maintain.sh` is the gate: `cargo fmt --all -- --check`, 500-line file cap
+  across `crates/*.rs` (split growing concerns into sibling modules instead of
+  compressing code), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `osv-scanner --lockfile=Cargo.lock` (fatal, zero ignored advisories),
+  `cargo test --workspace`, `target/swift-ffi/libtlm_ffi.a` refresh,
+  `swiftlint lint --fix && swiftlint lint --strict --quiet`, `swift test`, and
+  `./build.sh`. Standalone `swift build` / `swift test` links
+  `target/swift-ffi/libtlm_ffi.a`, so refresh that archive (`cargo build --release
+  --target aarch64-apple-darwin -p tlm-ffi && cp
+  target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a`,
+  or `./build.sh`) after Rust edits.
+- Pass PCM buffers across `CTlmFFI` via binary `float *` slices (`audio_ffi.rs`),
+  not JSON arrays, and tear down cancelled selection sessions via synchronous
+  abort entry points (`tlm_selection_abort`, `tlm_bridge_client_abort_selection`)
+  rather than `FFIBridge` async helpers that re-check task cancellation.
+- Spawn Rust background threads through `tlm_platform::spawn_thread` and child
+  processes through `tlm_platform::run_process` (`spawn_with_clean_sigmask`):
+  Swift Concurrency and `libdispatch` worker threads mask POSIX signals
+  (`SIGCHLD`, `SIGTERM`), and inheriting that mask across `std::thread::spawn`
+  or `posix_spawn` hangs child CLIs such as `grok` at exit.
+- In Objective-C `NSJSONSerialization` dictionaries (`crates/tlm-platform/cshim/*.m`),
+  box booleans with `@YES` / `@NO`, never `@(expr)`: `_Bool` / `int` comparison
+  expressions box as integer `0`/`1`, which `serde_json` rejects for Rust `bool`
+  fields.
+- In Objective-C / Foundation locale enumeration (`tlm-platform`), inspect BCP 47
+  scripts via `[NSLocale componentsFromLocaleIdentifier:]` rather than
+  `[NSLocale scriptCode]` (which omits default scripts such as `sr_Cyrl`), and
+  include `<unicode/uchar.h>` for ICU `UProperty` / `UCharCategory` constants
+  rather than hardcoding enum integers.
 - The app manifest uses SwiftPM tools 6.2; MLX Swift requires Swift 6.3.
   Collections 1.7 supports Swift 6.2.4+ through `Package@swift-6.2.swift`.
   CI selects the newest installed Xcode in `.github/workflows/build.yml`.
@@ -82,6 +120,9 @@ preparation, preview, approval and live verification.
   --display 2880x1800` (16 GB keeps Gemma 4 12B `Ready`), persist `1440x900`
   HiDPI (`2.0x`) via `CGConfigureDisplayWithDisplayMode(..., .permanently)`, set
   `-g AppleKeyboardUIMode 0` so sheets open without Full Keyboard Access rings,
+  compile any host-built VM helper Mach-O (`helper`, `Backdrop.app`) with
+  `-target arm64-apple-macos15.0` and `LSMinimumSystemVersion = 15.0` so an older
+  guest macOS build does not reject `open` with `-10825`,
   transfer the host-built bundle and host-compiled helper, wrap the backdrop
   window in an `LSUIElement` `.app` launched via `open -n` (`SCRunningApplication`
   omits raw Mach-O children of `cua-spacesd`), reopen the app via `open` to show

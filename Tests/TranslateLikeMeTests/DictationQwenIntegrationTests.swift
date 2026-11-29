@@ -65,9 +65,12 @@ final class DictationQwenIntegrationTests: XCTestCase {
             throw XCTSkip("Run scripts/check-qwen.py for the offline check")
         }
         let endpoint = try XCTUnwrap(ProcessInfo.processInfo.environment["TLM_QWEN_OFFLINE_ENDPOINT"])
-        let network = try await ProcessRunner.run(binary: "/usr/bin/curl",
+        let network = try runTestSubprocess(
+            binary: "/usr/bin/curl",
             arguments: ["--noproxy", "*", "--max-time", "2", endpoint],
-            environment: Translator.toolEnvironment(), deadline: ProcessRunner.deadline(after: 5))
+            environment: Translator.toolEnvironment(),
+            timeoutSeconds: 5
+        )
         XCTAssertNotEqual(network.status, 0, "The reachable parent canary must be blocked by the sandbox")
         try DictationQwenTestSupport.configure()
         let root = URL(fileURLWithPath: directory)

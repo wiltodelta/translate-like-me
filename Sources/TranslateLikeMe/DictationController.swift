@@ -30,11 +30,19 @@ struct DictationInteraction {
             return try await BridgeClient.shared.deliverDictation(text, vocabulary: vocabulary,
                                                                   languageIdentifiers: languages)
         }
-        return try await PasteDelivery(access: LiveDictationAccess(pasteKey: KeyboardLayout.pasteKey)).insert(
-            text,
-            vocabulary: vocabulary,
-            languageIdentifiers: languages
-        )
+        struct DeliverReply: Decodable, Sendable {
+            let delivered: Bool?
+            let cancelled: Bool?
+        }
+        let pasteKey = KeyboardLayout.pasteKey
+        let reply: DeliverReply = try await FFIBridge.callAsyncDict("paste.deliverDictationLive", [
+            "text": text,
+            "pasteKey": Int(pasteKey),
+            "vocabulary": Settings.dictationVocabulary,
+            "languageIdentifiers": languages
+        ])
+        if reply.cancelled == true { throw CancellationError() }
+        return reply.delivered == true
     }
 }
 

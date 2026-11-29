@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Foundation
+import TranslateLikeMeBridgeKit
 import XCTest
 @testable import TranslateLikeMe
 
@@ -198,13 +199,19 @@ private final class E2EHarness {
         )
         self.engine = engine
         let events = self.events
-        let access = NamedBoardDictationAccess(pid: pid, board: board, triggerPaste: { helper.pasteFromBoard() })
         let interaction = DictationInteraction(
             endCapture: {},
             showError: { events.errors.append($0) },
             showResult: { events.popupResults.append($0) },
             showCapture: {},
-            deliver: { text in try await PasteDelivery(access: access).insert(text) }
+            deliver: { text in
+                try await SyntheticNamedBoardPaste.deliver(
+                    text: text,
+                    pid: pid,
+                    board: board,
+                    triggerPaste: { helper.pasteFromBoard() }
+                )
+            }
         )
         self.controller = DictationController(
             enabled: true, model: model, engine: engine, recorder: recorder,
@@ -235,26 +242,33 @@ private final class E2EHarness {
     }
 }
 
-private struct NamedBoardDictationAccess: PasteAccess, @unchecked Sendable {
-    let pid: pid_t
-    let board: NSPasteboard
-    let triggerPaste: @Sendable () -> Void
-
-    var changeCount: Int { board.changeCount }
-    func snapshot() -> SelectionService.Snapshot { SelectionService.snapshot(of: board) }
-    func restore(_ snapshot: SelectionService.Snapshot, ifUnchangedSince mark: Int) {
-        SelectionService.restore(snapshot, ifUnchangedSince: mark, on: board)
-    }
-    func destination() -> pid_t? { SelectionTarget.dictationTarget(pid: pid)?.pid }
-    func dictationTarget() -> DictationInsertionTarget? {
-        SelectionTarget.dictationTarget(pid: pid)
-    }
-    func paste(_ text: String, to pid: pid_t, ifUnchangedSince mark: Int) -> PromisedPaste? {
-        guard board.changeCount == mark else { return nil }
-        let receipt = PasteReceipt(text: text)
-        let written = SelectionService.writeTransient(receipt.promisedItem(), on: board)
+@MainActor
+private enum SyntheticNamedBoardPaste {
+    static func deliver(
+        text: String,
+        pid: pid_t,
+        board: NSPasteboard,
+        triggerPaste: @Sendable () -> Void
+    ) async throws -> Bool {
+        try Task.checkCancellation()
+        guard let target = SelectionTarget.dictationTarget(pid: pid) else { return false }
+        let saved = board.string(forType: .string)
+        let formatted = DictationInsertion.format(
+            text,
+            context: target.context,
+            languageIdentifiers: ["ru", "en"]
+        )
+        board.clearContents()
+        board.setString(formatted, forType: .string)
+        board.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+        let mark = board.changeCount
         triggerPaste()
-        return PromisedPaste(changeCount: written, receipt: receipt)
+        try await Task.sleep(for: .milliseconds(250))
+        if board.changeCount == mark {
+            board.clearContents()
+            if let saved { board.setString(saved, forType: .string) }
+        }
+        return true
     }
 }
 
@@ -264,8 +278,7 @@ private final class SyntheticStreamRecorder: DictationRecording {
     private(set) var lastTotalFrames: AVAudioFramePosition = 0
     private(set) var capturedFrames: AVAudioFramePosition = 0
     private let scratchDirectory: URL
-    private var sink: DictationAudioFile?
-    private var outputURL: URL?
+    private var recording: (sink: DictationAudioFile, url: URL)?
     private var chunks: [AVAudioPCMBuffer] = []
     private var nextIndex = 0
     private var tailFeeder: Task<Void, Never>?
@@ -274,9 +287,9 @@ private final class SyntheticStreamRecorder: DictationRecording {
         self.scratchDirectory = scratchDirectory
     }
 
-    var level: Double { sink?.level ?? 0 }
-    var isListening: Bool { sink?.isListening ?? false }
-    var trailingQuiet: TimeInterval { sink?.trailingQuiet ?? 0 }
+    var level: Double { recording?.sink.level ?? 0 }
+    var isListening: Bool { recording?.sink.isListening ?? false }
+    var trailingQuiet: TimeInterval { recording?.sink.trailingQuiet ?? 0 }
 
     func requestPermission() async -> Bool { true }
     func useInput(_ uid: String?) {}
@@ -285,28 +298,26 @@ private final class SyntheticStreamRecorder: DictationRecording {
     func shutdown() { discard() }
 
     func queue(source: URL) throws {
+        discard()
         let file = try AVAudioFile(forReading: source, commonFormat: .pcmFormatFloat32, interleaved: false)
         var loaded: [AVAudioPCMBuffer] = []
-        var total: AVAudioFramePosition = 0
         while file.framePosition < file.length {
             let chunk = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 2_400))
             try file.read(into: chunk, frameCount: 2_400)
             if chunk.frameLength > 0 {
                 loaded.append(chunk)
-                total += AVAudioFramePosition(chunk.frameLength)
             }
         }
         let target = scratchDirectory.appendingPathComponent("stream-\(UUID().uuidString).wav")
-        sink = try DictationAudioFile(url: target, format: file.processingFormat)
-        outputURL = target
+        recording = (try DictationAudioFile(url: target, format: file.processingFormat), target)
         chunks = loaded
         nextIndex = 0
         capturedFrames = 0
-        lastTotalFrames = total
+        lastTotalFrames = file.length
     }
 
     func start() throws {
-        guard sink != nil else { throw DictationError.microphone }
+        guard recording != nil else { throw DictationError.microphone }
     }
 
     func streamHoldPortion(leavingTailChunks: Int) async throws {
@@ -322,32 +333,40 @@ private final class SyntheticStreamRecorder: DictationRecording {
     }
 
     private func appendNextChunk() -> Bool {
-        guard let sink, nextIndex < chunks.count else { return false }
+        guard let sink = recording?.sink, nextIndex < chunks.count else { return false }
         let buffer = chunks[nextIndex]
-        _ = sink.append(buffer)
         capturedFrames += AVAudioFramePosition(buffer.frameLength)
         nextIndex += 1
+        if let ended = sink.append(buffer) {
+            onEnd?(ended)
+            return false
+        }
         return true
     }
 
-    func stop() throws -> Task<URL, Error> {
+    private func cancelTailFeeder() {
         tailFeeder?.cancel()
         tailFeeder = nil
-        guard let sink, let outputURL else { throw DictationError.microphone }
-        // Finalize strictly what arrived before `stop()` was called; never drain
-        // future chunks, or an early-stop regression would still pass.
-        try sink.finish()
-        self.sink = nil
-        return Task { outputURL }
+    }
+
+    func stop() throws -> Task<URL, Error> {
+        cancelTailFeeder()
+        chunks.removeAll()
+        guard let active = recording else { throw DictationError.microphone }
+        recording = nil
+        onEnd = nil
+        try active.sink.finish()
+        let url = active.url
+        return Task { url }
     }
 
     func discard() {
-        tailFeeder?.cancel()
-        tailFeeder = nil
-        try? sink?.finish()
-        if let outputURL { try? FileManager.default.removeItem(at: outputURL) }
-        sink = nil
-        outputURL = nil
+        cancelTailFeeder()
+        onEnd = nil
+        chunks.removeAll()
+        guard let active = recording else { return }
+        recording = nil
+        try? FileManager.default.removeItem(at: active.url)
     }
 }
 

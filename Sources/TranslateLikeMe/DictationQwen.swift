@@ -8,9 +8,14 @@ import os
 // Own the non-Sendable MLX model and all array operations in one actor. No SDK
 // streaming producer may outlive cancellation or keep an old model running.
 actor DictationQwen {
-    static let source = ModelDownloadConfig(modelRepo: "mlx-community/Qwen3-ASR-1.7B-8bit",
-                                           revision: "a8379a2e2f9e313c9292cdf1af4055ab56d50d55")
     static let files = ["config.json", "model.safetensors", "vocab.json", "merges.txt", "tokenizer_config.json"]
+    static var source: ModelDownloadConfig {
+        let info = DictationModel.qwen3ASR.staticInfo
+        return ModelDownloadConfig(
+            modelRepo: info?.repository ?? "mlx-community/Qwen3-ASR-1.7B-8bit",
+            revision: info?.revision ?? ""
+        )
+    }
     private var model: Qwen3ASRModel?
 
     init(root: URL) async throws {
@@ -278,10 +283,11 @@ actor DictationQwen {
     // Lazy, so the caller decides when the GPU result is read.
     static func nextToken(logits: MLXArray, generated: [Int], prefix: DictationLanguagePrefix) -> MLXArray {
         let nextLogits = logits[0, -1, 0...]
-        for token in prefix.nextTokens(after: generated) {
+        let step = prefix.step(after: generated)
+        for token in step.nextTokens {
             nextLogits[token] += MLXArray(prefix.logWeight)
         }
-        if let noSpeech = prefix.noSpeechToken(after: generated) {
+        if let noSpeech = step.noSpeechToken {
             nextLogits[noSpeech] += MLXArray(prefix.noSpeechBoost)
         }
         return nextLogits.argMax(axis: -1)

@@ -342,40 +342,31 @@ tab, so Copy reached another window and the runs read as no selection.
 
 ## Verification
 
-`DictationTests` exercises session cancellation, stale meter callbacks, delivery
+`DictationTests` and `crates/tlm-core/tests/selection_and_bridge_tests.rs` exercise
+session cancellation, stale meter callbacks, delivery
 to the focus at delivery time, a read receipt from a fast and a slow destination,
 an unread paste retained at the deadline, no destination, a new copy during
 snapshot, a new copy after paste, cancellation after paste dispatch, and the
-promised string through a real private pasteboard.
-`KeyboardLayoutTests` pins the Copy and Paste keys in US, Dvorak and
-Dvorak-QWERTY Command layouts.
+promised string through the pasteboard.
+`crates/tlm-platform/tests/audio_and_input_tests.rs` pins input-route Bluetooth bypass,
+16 kHz resampling, output muting and `OptionKeyGesture`.
 
 `DictationControllerTests` drives the real controller with controlled model,
 recording and presentation effects. It covers immediate capture after model
 eviction, audio retention through reload, cancellation during reload, interrupted
 first preparation and termination without restarting preparation. Continuations
 control progress; these tests never request the microphone or drive native windows.
-`ModelSnapshotTests` covers Git/LFS hashes, streaming across chunk boundaries,
+`crates/tlm-core/tests/models_and_snapshots_tests.rs` covers Git/LFS hashes, streaming across chunk boundaries,
 partial-cache repair, pinned revisions and verification after downloading.
 `DictationSetupTests` also feeds a corrupted complete fixture through the real SDK,
 proving that its accepted snapshot is rejected by the app.
 
-`DictationAudioFileTests` writes synthetic PCM through the actual capture sink,
-finalizes and loads it through WhisperKit, and checks native-rate conversion,
-metering, the frame limit, rejected late writes and format-change errors without
-opening a microphone. Controller tests also cover microphone startup failure
-and interrupted capture without recognizing partial audio. These checks do not
-measure acoustic suppression or prove hardware route behavior.
-
-`DictationCaptureWorkerTests` injects graphs into the real serial worker and
-reproduces the 44.1-to-16 kHz startup transition with synthetic PCM, both before
-buffers and after initial digital silence. It pins the
-rebuilt WAV's rate and frame count, isolation from late callbacks of the old tap,
-the restart limit, release before a queued configuration callback, stable
-muted-stream acceptance, and rejection of interruptions after nonzero audio.
-Isolated mutations removing the signal/active-request guard or retry bound,
-reusing the old tap relay, treating zeros as signal, or dropping quiet signal
-fail these tests. `DictationRecoveryTests` checks the next
+`crates/tlm-core/tests/audio_and_capture_tests.rs` writes synthetic PCM through `DictationAudioFile`
+and `DictationTapRelay`, checking cold-start zeros, trailing-quiet detection,
+metering, the frame limit, rejected late writes and format-change recovery in
+`DictationCaptureWorker` (reproducing the 44.1-to-16 kHz startup transition,
+the 3-graph retry cap, release before configuration callbacks, and rejection of
+interruptions after nonzero audio) without opening a microphone. `DictationRecoveryTests` checks the next
 hold after a failed capture and preserves preparation/permission failures.
 
 The October 23 Yealink investigation read a real `AVAudioEngine` stop and an

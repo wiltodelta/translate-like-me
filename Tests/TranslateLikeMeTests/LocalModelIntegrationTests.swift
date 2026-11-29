@@ -28,7 +28,7 @@ final class LocalModelIntegrationTests: XCTestCase {
         let base = ProcessInfo.processInfo.environment["TLM_LOCAL_MODELS_BASE"].map(URL.init(fileURLWithPath:))
             ?? FileManager.default.homeDirectoryForCurrentUser
                 .appendingPathComponent("Library/Application Support/com.wiltodelta.translatelikeme.dev/Translation")
-        let files = LocalModelFiles(base: base, availableStorage: LocalModelFiles.live.availableStorage)
+        let files = LocalModelFiles(base: base)
         if ProcessInfo.processInfo.environment["TLM_LOCAL_CHECK_DOWNLOAD"] == "YES" {
             for model in LocalModel.allCases where !files.isInstalled(model) {
                 try await files.download(model) { _ in }

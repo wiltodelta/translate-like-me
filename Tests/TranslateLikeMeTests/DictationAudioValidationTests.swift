@@ -60,19 +60,24 @@ final class DictationAudioValidationTests: XCTestCase {
         let original = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: 1_024))
         let native = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1_024))
         let output = root.appendingPathComponent("captured-\(id).wav")
-        let capture = try DictationAudioFile(url: output, format: format)
-        while input.framePosition < input.length {
-            try input.read(into: original)
-            native.frameLength = original.frameLength
-            let from = try XCTUnwrap(original.floatChannelData)[0]
-            let channels = try XCTUnwrap(native.floatChannelData)
-            for channel in 0..<Int(format.channelCount) {
-                channels[channel].update(from: from, count: Int(original.frameLength))
+        do {
+            let writer = try AVAudioFile(
+                forWriting: output,
+                settings: format.settings,
+                commonFormat: .pcmFormatFloat32,
+                interleaved: false
+            )
+            while input.framePosition < input.length {
+                try input.read(into: original)
+                native.frameLength = original.frameLength
+                let from = try XCTUnwrap(original.floatChannelData)[0]
+                let channels = try XCTUnwrap(native.floatChannelData)
+                for channel in 0..<Int(format.channelCount) {
+                    channels[channel].update(from: from, count: Int(original.frameLength))
+                }
+                try writer.write(from: native)
             }
-            XCTAssertNil(capture.append(native), "Synthetic fixture must fit within the recording limit")
         }
-        XCTAssertTrue(capture.isDeliveringAudio)
-        try capture.finish()
         let finalized = try AVAudioFile(forReading: output)
         XCTAssertEqual(finalized.length, input.length)
         XCTAssertEqual(finalized.fileFormat.channelCount, format.channelCount)

@@ -3,13 +3,10 @@ import os
 @preconcurrency import MLX
 @preconcurrency import MLXAudioSTT
 @preconcurrency import MLXNN
-@preconcurrency import WhisperKit
 
 // Own the non-Sendable MLX Parakeet runtime and Fluid Speech Pro's subsampling
 // frame cleaner in one actor, freeing Metal buffers on unload.
 actor DictationFluidSpeech {
-    static let source = ModelDownloadConfig(modelRepo: "FluidVoice-Labs/fluid-speech-pro-mlx",
-                                            revision: "aeb1d4e43487586b15d86c0a1dd4511e1cf6b7a0")
     static let files = ["config.json", "model.8bit.safetensors"]
     private static let cleanerPrefix = "encoder.pre_encode.fv_insert."
     private var model: ParakeetModel?
