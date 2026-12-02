@@ -308,6 +308,8 @@ fn stale_first_buffer_timer_from_cancelled_hold_does_not_rebuild_next_hold() {
     let starts_cl = Arc::clone(&starts);
     let (started2_tx, started2_rx) = std::sync::mpsc::channel();
     let started2_tx = Arc::new(Mutex::new(Some(started2_tx)));
+    let (delivered2_tx, delivered2_rx) = std::sync::mpsc::channel();
+    let delivered2_tx = Arc::new(Mutex::new(Some(delivered2_tx)));
 
     let worker = DictationCaptureWorker::with_seams(
         Box::new(NoopMute),
@@ -317,11 +319,12 @@ fn stale_first_buffer_timer_from_cancelled_hold_does_not_rebuild_next_hold() {
                 stopped: Arc::new(AtomicBool::new(false)),
             })
         }),
-        Duration::from_millis(80),
+        Duration::from_millis(500),
         Box::new(move |_, relay, _| {
             graphs_cl.fetch_add(1, Ordering::AcqRel);
             let starts = Arc::clone(&starts_cl);
             let started2_tx = Arc::clone(&started2_tx);
+            let delivered2_tx = Arc::clone(&delivered2_tx);
             Ok(Box::new(FakeGraph {
                 fmt: Arc::new(Mutex::new(PcmStreamFormat {
                     sample_rate: 16_000.0,
@@ -335,10 +338,14 @@ fn stale_first_buffer_timer_from_cancelled_hold_does_not_rebuild_next_hold() {
                             let _ = tx.send(());
                         }
                         let relay_cl = Arc::clone(&relay);
+                        let delivered2_tx = Arc::clone(&delivered2_tx);
                         std::thread::spawn(move || {
-                            std::thread::sleep(Duration::from_millis(45));
+                            std::thread::sleep(Duration::from_millis(220));
                             let speech = [0.25f32; 160];
                             relay_cl.receive(None, &[&speech], 160);
+                            if let Some(tx) = delivered2_tx.lock().unwrap().take() {
+                                let _ = tx.send(());
+                            }
                         });
                     }
                     Ok(())
@@ -354,13 +361,13 @@ fn stale_first_buffer_timer_from_cancelled_hold_does_not_rebuild_next_hold() {
     hold1.end();
     worker.discard(Arc::clone(&hold1));
 
-    // Start hold 2 just before hold 1's 80 ms timer fires; hold 2 delivers audio 45 ms later
-    // (well within its own 80 ms budget, but after hold 1's stale timer fires at ~80 ms).
-    std::thread::sleep(Duration::from_millis(40));
+    // Start hold 2 before hold 1's 500 ms timer fires; hold 2 delivers audio 220 ms later
+    // (well within its own 500 ms budget, but after hold 1's stale timer fires at ~130 ms into hold 2).
+    std::thread::sleep(Duration::from_millis(350));
     let hold2 = Arc::new(DictationCaptureRequest::new());
     worker.start(Arc::clone(&hold2), Arc::new(|_| {}));
     started2_rx.recv_timeout(Duration::from_secs(2)).unwrap();
-    std::thread::sleep(Duration::from_millis(70));
+    delivered2_rx.recv_timeout(Duration::from_secs(2)).unwrap();
     hold2.end();
     let wav = worker.stop(Arc::clone(&hold2)).unwrap();
     assert_eq!(
