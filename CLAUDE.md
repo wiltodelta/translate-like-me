@@ -87,9 +87,14 @@ preparation, preview, approval and live verification.
   fields.
 - In Objective-C / Foundation locale enumeration (`tlm-platform`), inspect BCP 47
   scripts via `[NSLocale componentsFromLocaleIdentifier:]` rather than
-  `[NSLocale scriptCode]` (which omits default scripts such as `sr_Cyrl`), and
+  `[NSLocale scriptCode]` (which omits default scripts such as `sr_Cyrl`),
   include `<unicode/uchar.h>` for ICU `UProperty` / `UCharCategory` constants
-  rather than hardcoding enum integers.
+  rather than hardcoding enum integers, and never link non-public `libicucore`
+  symbols such as `uloc_addLikelySubtags` (App Store Guideline 2.5.1 rejects
+  them; use public Foundation/CoreFoundation APIs and check `nm -u`).
+- `build.sh` uses `--build-system native`, which does not track `unsafeFlags`
+  static libraries (`target/swift-ffi/libtlm_ffi.a`) as link inputs; keep its
+  `cmp -s` + stale-binary removal guard so Rust-only edits always relink.
 - The app manifest uses SwiftPM tools 6.2; MLX Swift requires Swift 6.3.
   Collections 1.7 supports Swift 6.2.4+ through `Package@swift-6.2.swift`.
   CI selects the newest installed Xcode in `.github/workflows/build.yml`.

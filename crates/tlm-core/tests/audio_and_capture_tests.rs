@@ -300,6 +300,78 @@ fn capture_request_and_worker_recovery_retries_and_route_guards() {
     fail_worker.shutdown();
 }
 
+#[test]
+fn stale_first_buffer_timer_from_cancelled_hold_does_not_rebuild_next_hold() {
+    let graphs = Arc::new(AtomicUsize::new(0));
+    let graphs_cl = Arc::clone(&graphs);
+    let starts = Arc::new(AtomicUsize::new(0));
+    let starts_cl = Arc::clone(&starts);
+    let (started2_tx, started2_rx) = std::sync::mpsc::channel();
+    let started2_tx = Arc::new(Mutex::new(Some(started2_tx)));
+
+    let worker = DictationCaptureWorker::with_seams(
+        Box::new(NoopMute),
+        Box::new(|_| Some(test_route())),
+        Box::new(|_| {
+            Box::new(TestWatcher {
+                stopped: Arc::new(AtomicBool::new(false)),
+            })
+        }),
+        Duration::from_millis(80),
+        Box::new(move |_, relay, _| {
+            graphs_cl.fetch_add(1, Ordering::AcqRel);
+            let starts = Arc::clone(&starts_cl);
+            let started2_tx = Arc::clone(&started2_tx);
+            Ok(Box::new(FakeGraph {
+                fmt: Arc::new(Mutex::new(PcmStreamFormat {
+                    sample_rate: 16_000.0,
+                    channels: 1,
+                })),
+                running: Arc::new(AtomicBool::new(false)),
+                on_start: Box::new(move |_, _| {
+                    let n = starts.fetch_add(1, Ordering::AcqRel) + 1;
+                    if n == 2 {
+                        if let Some(tx) = started2_tx.lock().unwrap().take() {
+                            let _ = tx.send(());
+                        }
+                        let relay_cl = Arc::clone(&relay);
+                        std::thread::spawn(move || {
+                            std::thread::sleep(Duration::from_millis(45));
+                            let speech = [0.25f32; 160];
+                            relay_cl.receive(None, &[&speech], 160);
+                        });
+                    }
+                    Ok(())
+                }),
+            }))
+        }),
+    );
+
+    worker.prepare(false);
+    let hold1 = Arc::new(DictationCaptureRequest::new());
+    worker.start(Arc::clone(&hold1), Arc::new(|_| {}));
+    std::thread::sleep(Duration::from_millis(20));
+    hold1.end();
+    worker.discard(Arc::clone(&hold1));
+
+    // Start hold 2 just before hold 1's 80 ms timer fires; hold 2 delivers audio 45 ms later
+    // (well within its own 80 ms budget, but after hold 1's stale timer fires at ~80 ms).
+    std::thread::sleep(Duration::from_millis(40));
+    let hold2 = Arc::new(DictationCaptureRequest::new());
+    worker.start(Arc::clone(&hold2), Arc::new(|_| {}));
+    started2_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    std::thread::sleep(Duration::from_millis(70));
+    hold2.end();
+    let wav = worker.stop(Arc::clone(&hold2)).unwrap();
+    assert_eq!(
+        graphs.load(Ordering::Acquire),
+        1,
+        "stale timer from hold 1 rebuilt graph during hold 2"
+    );
+    let _ = std::fs::remove_file(wav);
+    worker.shutdown();
+}
+
 fn temp_wav() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("tlm-audio-{}.wav", uuid::Uuid::new_v4()))
 }

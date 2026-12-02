@@ -56,10 +56,17 @@ fi
 echo "Building $EDITION (release, arm64)..."
 cargo build --release --target aarch64-apple-darwin -p tlm-ffi
 mkdir -p target/swift-ffi
-cp target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a
+if ! cmp -s target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a; then
+    cp target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a
+fi
 
-"${BUILD[@]}" 2> >(grep -v "build-system native' has been deprecated" >&2)
 BIN_DIR="$("${BUILD[@]}" --show-bin-path 2>/dev/null)"
+# SwiftPM's native build system does not track unsafeFlags static libraries as
+# link inputs, so force a relink whenever libtlm_ffi.a is newer than the binary.
+if [[ -f "$BIN_DIR/$BIN" && target/swift-ffi/libtlm_ffi.a -nt "$BIN_DIR/$BIN" ]]; then
+    rm -f "$BIN_DIR/$BIN"
+fi
+"${BUILD[@]}" 2> >(grep -v "build-system native' has been deprecated" >&2)
 if [[ "$NEEDS_MLX" == 1 ]]; then
     bash scripts/build-mlx-metallib.sh "$BIN_DIR"
 fi

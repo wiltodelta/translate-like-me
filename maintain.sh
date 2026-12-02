@@ -30,7 +30,9 @@ cargo test --workspace
 
 cargo build --release --target aarch64-apple-darwin -p tlm-ffi
 mkdir -p target/swift-ffi
-cp target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a
+if ! cmp -s target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a; then
+    cp target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a
+fi
 
 swiftlint lint --fix
 # `--fix` prints only what it corrected; fail on what it could not fix, as CI does.

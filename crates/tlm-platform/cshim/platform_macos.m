@@ -181,37 +181,86 @@ char *tlm_interface_locale_identifier(void) {
     }
 }
 
-char *tlm_available_languages_json(const char *interface_locale_id) {
-    @autoreleasepool {
-        NSMutableDictionary<NSString *, NSMutableSet<NSString *> *> *scripts = [NSMutableDictionary dictionary];
+@interface TlmLocaleScriptCatalog : NSObject
+@property (nonatomic, copy) NSArray<NSString *> *listedCodes;
+@property (nonatomic, copy) NSDictionary<NSString *, NSArray<NSString *> *> *multiScriptCandidatesByLang;
+@property (nonatomic, copy) NSDictionary<NSString *, NSString *> *uniqueRegionScripts;
+@end
+
+@implementation TlmLocaleScriptCatalog
+@end
+
+static void tlm_add_to_set_map(
+    NSMutableDictionary<NSString *, NSMutableSet<NSString *> *> *map,
+    NSString *key,
+    NSString *value
+) {
+    NSMutableSet<NSString *> *set = map[key];
+    if (!set) {
+        set = [NSMutableSet set];
+        map[key] = set;
+    }
+    if (value) {
+        [set addObject:value];
+    }
+}
+
+static TlmLocaleScriptCatalog *tlm_locale_script_catalog(void) {
+    static TlmLocaleScriptCatalog *catalog = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableDictionary<NSString *, NSMutableSet<NSString *> *> *scriptsByLang = [NSMutableDictionary dictionary];
+        NSMutableDictionary<NSString *, NSMutableSet<NSString *> *> *scriptsByLangRegion = [NSMutableDictionary dictionary];
         for (NSString *ident in [NSLocale availableLocaleIdentifiers]) {
             NSDictionary<NSString *, NSString *> *comps = [NSLocale componentsFromLocaleIdentifier:ident];
-            NSString *code = comps[NSLocaleLanguageCode];
-            if (!code || code.length == 0) continue;
-            NSMutableSet<NSString *> *found = scripts[code];
-            if (!found) {
-                found = [NSMutableSet set];
-                scripts[code] = found;
-            }
+            NSString *lang = comps[NSLocaleLanguageCode];
+            if (!lang || lang.length == 0) continue;
             NSString *script = comps[NSLocaleScriptCode];
-            if (script && script.length > 0 && ![script isEqualToString:@"Aran"]) {
-                [found addObject:script];
+            NSString *validScript = (script && script.length > 0 && ![script isEqualToString:@"Aran"]) ? script : nil;
+            tlm_add_to_set_map(scriptsByLang, lang, validScript);
+            NSString *region = comps[NSLocaleCountryCode];
+            if (validScript && region && region.length > 0) {
+                NSString *key = [NSString stringWithFormat:@"%@-%@", lang, region];
+                tlm_add_to_set_map(scriptsByLangRegion, key, validScript);
             }
         }
         NSMutableArray<NSString *> *codes = [NSMutableArray array];
-        for (NSString *code in scripts) {
-            NSSet<NSString *> *found = scripts[code];
-            if ([code isEqualToString:@"pt"]) {
+        NSMutableDictionary<NSString *, NSArray<NSString *> *> *multiCandidates = [NSMutableDictionary dictionary];
+        for (NSString *lang in scriptsByLang) {
+            NSSet<NSString *> *found = scriptsByLang[lang];
+            if ([lang isEqualToString:@"pt"]) {
                 [codes addObject:@"pt-BR"];
                 [codes addObject:@"pt-PT"];
             } else if (found.count > 1) {
-                for (NSString *sc in found) {
-                    [codes addObject:[NSString stringWithFormat:@"%@-%@", code, sc]];
+                NSMutableArray<NSString *> *tags = [NSMutableArray arrayWithCapacity:found.count];
+                for (NSString *sc in [[found allObjects] sortedArrayUsingSelector:@selector(compare:)]) {
+                    NSString *tag = [NSString stringWithFormat:@"%@-%@", lang, sc];
+                    [codes addObject:tag];
+                    [tags addObject:tag];
                 }
+                multiCandidates[lang] = tags;
             } else {
-                [codes addObject:code];
+                [codes addObject:lang];
             }
         }
+        NSMutableDictionary<NSString *, NSString *> *uniqueRegions = [NSMutableDictionary dictionary];
+        for (NSString *key in scriptsByLangRegion) {
+            if (scriptsByLangRegion[key].count == 1) {
+                uniqueRegions[key] = [scriptsByLangRegion[key] anyObject];
+            }
+        }
+        TlmLocaleScriptCatalog *built = [[TlmLocaleScriptCatalog alloc] init];
+        built.listedCodes = codes;
+        built.multiScriptCandidatesByLang = multiCandidates;
+        built.uniqueRegionScripts = uniqueRegions;
+        catalog = built;
+    });
+    return catalog;
+}
+
+char *tlm_available_languages_json(const char *interface_locale_id) {
+    @autoreleasepool {
+        NSArray<NSString *> *codes = tlm_locale_script_catalog().listedCodes;
         NSLocale *english = [NSLocale localeWithLocaleIdentifier:@"en"];
         NSString *uiID = interface_locale_id ? [NSString stringWithUTF8String:interface_locale_id] : @"en";
         NSLocale *uiLocale = [NSLocale localeWithLocaleIdentifier:(uiID ?: @"en")];
@@ -264,7 +313,47 @@ char *tlm_english_language_name_for_code(const char *lang_code) {
     }
 }
 
-extern int32_t uloc_addLikelySubtags(const char *localeID, char *maximizedLocaleID, int32_t maximizedLocaleIDCapacity, int32_t *err);
+// Expands likely script subtags for multi-script locales using only public
+// Foundation and CoreFoundation APIs (App Store Guideline 2.5.1 forbids linking
+// non-public ICU symbols such as uloc_addLikelySubtags).
+static NSString *tlm_expand_maximal_tag(NSString *canonical) {
+    NSDictionary *comps = [NSLocale componentsFromLocaleIdentifier:canonical];
+    NSString *lang = comps[NSLocaleLanguageCode];
+    NSString *script = comps[NSLocaleScriptCode];
+    NSString *region = comps[NSLocaleCountryCode];
+    if (!lang || lang.length == 0 || (script && script.length > 0)) {
+        return canonical;
+    }
+    TlmLocaleScriptCatalog *catalog = tlm_locale_script_catalog();
+    NSString *resolvedScript = nil;
+    if (region && region.length > 0) {
+        NSString *key = [NSString stringWithFormat:@"%@-%@", lang, region];
+        resolvedScript = catalog.uniqueRegionScripts[key];
+    }
+    if (!resolvedScript) {
+        NSArray<NSString *> *candidates = catalog.multiScriptCandidatesByLang[lang];
+        if (candidates.count > 0) {
+            NSArray<NSString *> *preferred = CFBridgingRelease(
+                CFBundleCopyLocalizationsForPreferences(
+                    (__bridge CFArrayRef)candidates,
+                    (__bridge CFArrayRef)@[canonical]));
+            NSString *best = preferred.firstObject;
+            if (best) {
+                NSDictionary *bestComps = [NSLocale componentsFromLocaleIdentifier:best];
+                if ([bestComps[NSLocaleLanguageCode] isEqualToString:lang]) {
+                    resolvedScript = bestComps[NSLocaleScriptCode];
+                }
+            }
+        }
+    }
+    if (!resolvedScript || resolvedScript.length == 0) {
+        return canonical;
+    }
+    if (region && region.length > 0) {
+        return [NSString stringWithFormat:@"%@-%@-%@", lang, resolvedScript, region];
+    }
+    return [NSString stringWithFormat:@"%@-%@", lang, resolvedScript];
+}
 
 char *tlm_canonical_and_maximal_tag_json(const char *identifier) {
     if (!identifier) return NULL;
@@ -273,17 +362,7 @@ char *tlm_canonical_and_maximal_tag_json(const char *identifier) {
         if (!raw) return NULL;
         NSString *tag = [raw stringByReplacingOccurrencesOfString:@"_" withString:@"-"];
         NSString *canonical = [NSLocale canonicalLanguageIdentifierFromString:tag] ?: tag;
-        char maxBuf[128];
-        memset(maxBuf, 0, sizeof(maxBuf));
-        int32_t uerr = 0;
-        const char *canUtf8 = [[canonical stringByReplacingOccurrencesOfString:@"-" withString:@"_"] UTF8String];
-        NSString *maximal = canonical;
-        if (canUtf8 && uloc_addLikelySubtags(canUtf8, maxBuf, (int32_t)sizeof(maxBuf) - 1, &uerr) > 0 && uerr <= 0) {
-            NSString *m = [NSString stringWithUTF8String:maxBuf];
-            if (m && m.length > 0) {
-                maximal = [m stringByReplacingOccurrencesOfString:@"_" withString:@"-"];
-            }
-        }
+        NSString *maximal = tlm_expand_maximal_tag(canonical);
         NSLocale *loc = [NSLocale localeWithLocaleIdentifier:canonical];
         NSString *langCode = [loc languageCode] ?: @"";
         return tlm_json_encode(@{

@@ -5,8 +5,10 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use tlm_platform::{
-    AuhalInputGraph, DictationMuting, DictationOutputMute, SystemAudioInputObserver, resolve_live_input_route,
+    AuhalInputGraph, DictationMuting, DictationOutputMute, SystemAudioInputObserver,
+    resolve_live_input_route, spawn_thread,
 };
+use uuid::Uuid;
 
 use crate::audio::capture_engine::WorkerInner;
 use crate::audio::capture_request::{DictationCaptureRequest, MakeGraphFn, ObserveInputsFn, ResolveInputFn};
@@ -38,6 +40,7 @@ pub(crate) enum WorkerCmd {
     },
     CheckFirstBuffer {
         generation: usize,
+        request_id: Uuid,
     },
     Shutdown {
         ack: Arc<(Mutex<bool>, Condvar)>,
@@ -82,31 +85,28 @@ impl DictationCaptureWorker {
     ) -> Self {
         let (tx, rx) = mpsc::channel::<WorkerCmd>();
         let tx_init = tx.clone();
-        std::thread::Builder::new()
-            .name("tlm-capture-worker".into())
-            .spawn(move || {
-                let pending_input_check = Arc::new(AtomicBool::new(false));
-                let mut inner = WorkerInner::new(
-                    tx_init,
-                    Arc::clone(&pending_input_check),
-                    make_graph,
-                    first_buffer_limit,
-                    resolve_input,
-                    mute,
-                );
-                let tx_obs = inner.sender();
-                inner.set_observer(observe_inputs(Box::new(move || {
-                    if !pending_input_check.swap(true, Ordering::AcqRel) {
-                        let _ = tx_obs.send(WorkerCmd::InputDevicesChanged);
-                    }
-                })));
-                while let Ok(cmd) = rx.recv() {
-                    if !inner.handle(cmd) {
-                        break;
-                    }
+        spawn_thread(move || {
+            let pending_input_check = Arc::new(AtomicBool::new(false));
+            let mut inner = WorkerInner::new(
+                tx_init,
+                Arc::clone(&pending_input_check),
+                make_graph,
+                first_buffer_limit,
+                resolve_input,
+                mute,
+            );
+            let tx_obs = inner.sender();
+            inner.set_observer(observe_inputs(Box::new(move || {
+                if !pending_input_check.swap(true, Ordering::AcqRel) {
+                    let _ = tx_obs.send(WorkerCmd::InputDevicesChanged);
                 }
-            })
-            .expect("spawn capture worker");
+            })));
+            while let Ok(cmd) = rx.recv() {
+                if !inner.handle(cmd) {
+                    break;
+                }
+            }
+        });
         Self { tx }
     }
 

@@ -171,7 +171,23 @@ fn edition_languages_translator_echo_rewrite_and_shortcut_invariants() {
     assert!(!codes.contains("ur-Aran"));
     assert_eq!(localized_language_display_name("en", "ru"), "Английский");
     assert_eq!(Languages::code_for_preferred("zh-TW").as_deref(), Some("zh-Hant"));
+    assert_eq!(Languages::code_for_preferred("zh-HK").as_deref(), Some("zh-Hant"));
+    assert_eq!(Languages::code_for_preferred("zh-MO").as_deref(), Some("zh-Hant"));
+    assert_eq!(Languages::code_for_preferred("zh-CN").as_deref(), Some("zh-Hans"));
     assert_eq!(Languages::code_for_preferred("zh-SG").as_deref(), Some("zh-Hans"));
+    assert_eq!(Languages::code_for_preferred("sr-RS").as_deref(), Some("sr-Cyrl"));
+    assert_eq!(Languages::code_for_preferred("uz-AF").as_deref(), Some("uz-Arab"));
+    assert_eq!(Languages::code_for_preferred("pa-PK").as_deref(), Some("pa-Arab"));
+    assert_eq!(Languages::code_for_preferred("sd-IN").as_deref(), Some("sd-Deva"));
+    assert_eq!(
+        Languages::code_for_preferred("yue-CN").as_deref(),
+        Some("yue-Hans")
+    );
+    assert_eq!(
+        Languages::code_for_preferred("yue-HK").as_deref(),
+        Some("yue-Hant")
+    );
+    assert_eq!(Languages::code_for_preferred("kk-CN").as_deref(), Some("kk-Arab"));
     assert_eq!(Languages::code_for_preferred("pt-AO").as_deref(), Some("pt-BR"));
     assert_eq!(
         Languages::code_for_preferred("sr_Latn").as_deref(),

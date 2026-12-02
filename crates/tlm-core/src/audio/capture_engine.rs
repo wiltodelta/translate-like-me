@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use tlm_platform::{
     AudioInputRoute, AudioInputWatching, DictationMuting, InputAudioGraph, Logger, PcmStreamFormat,
+    spawn_thread,
 };
 
 use crate::audio::capture_request::{DictationCaptureRequest, MakeGraphFn, ResolveInputFn};
@@ -130,9 +131,13 @@ impl WorkerInner {
             } => {
                 self.configuration_changed(generation, known_stale);
             }
-            WorkerCmd::CheckFirstBuffer { generation } => {
+            WorkerCmd::CheckFirstBuffer {
+                generation,
+                request_id,
+            } => {
                 if generation == self.generation
                     && let Some(ref cur) = self.current
+                    && cur.id == request_id
                     && cur.is_active()
                     && let Some(ref cap) = self.capture
                     && self.engine.as_ref().is_some_and(|e| e.is_running())
@@ -246,13 +251,19 @@ impl WorkerInner {
             .start()
             .map_err(|_| DictationError::Microphone)?;
 
-        let generation = self.generation;
-        let limit = self.first_buffer_limit;
-        let tx_timer = self.tx.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(limit);
-            let _ = tx_timer.send(WorkerCmd::CheckFirstBuffer { generation });
-        });
+        if request.is_active() {
+            let generation = self.generation;
+            let request_id = request.id;
+            let limit = self.first_buffer_limit;
+            let tx_timer = self.tx.clone();
+            spawn_thread(move || {
+                std::thread::sleep(limit);
+                let _ = tx_timer.send(WorkerCmd::CheckFirstBuffer {
+                    generation,
+                    request_id,
+                });
+            });
+        }
 
         if !request.is_active() && self.engine.as_ref().is_some_and(|e| e.is_running()) {
             self.stopped_for_release = true;
