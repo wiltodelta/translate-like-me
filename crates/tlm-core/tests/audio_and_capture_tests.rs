@@ -142,6 +142,13 @@ impl DictationMuting for NoopMute {
     fn recover_interrupted(&mut self) {}
 }
 
+struct NoopBoost;
+impl tlm_platform::DictationInputBoosting for NoopBoost {
+    fn engage(&mut self, _route: &AudioInputRoute) {}
+    fn release(&mut self) {}
+    fn recover_interrupted(&mut self) {}
+}
+
 struct TestWatcher {
     stopped: Arc<AtomicBool>,
 }
@@ -210,6 +217,7 @@ fn capture_request_and_worker_recovery_retries_and_route_guards() {
 
     let worker = DictationCaptureWorker::with_seams(
         Box::new(NoopMute),
+        Box::new(NoopBoost),
         Box::new(|_| Some(test_route())),
         Box::new(move |_| {
             Box::new(TestWatcher {
@@ -266,6 +274,7 @@ fn capture_request_and_worker_recovery_retries_and_route_guards() {
     let (ended_tx, ended_rx) = std::sync::mpsc::channel();
     let fail_worker = DictationCaptureWorker::with_seams(
         Box::new(NoopMute),
+        Box::new(NoopBoost),
         Box::new(|_| Some(test_route())),
         Box::new(|_| {
             Box::new(TestWatcher {
@@ -313,6 +322,7 @@ fn stale_first_buffer_timer_from_cancelled_hold_does_not_rebuild_next_hold() {
 
     let worker = DictationCaptureWorker::with_seams(
         Box::new(NoopMute),
+        Box::new(NoopBoost),
         Box::new(|_| Some(test_route())),
         Box::new(|_| {
             Box::new(TestWatcher {
@@ -381,4 +391,80 @@ fn stale_first_buffer_timer_from_cancelled_hold_does_not_rebuild_next_hold() {
 
 fn temp_wav() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("tlm-audio-{}.wav", uuid::Uuid::new_v4()))
+}
+
+struct RecordingBoost(Arc<Mutex<Vec<String>>>);
+
+impl tlm_platform::DictationInputBoosting for RecordingBoost {
+    fn engage(&mut self, route: &AudioInputRoute) {
+        self.0.lock().unwrap().push(format!("engage:{}", route.uid));
+    }
+
+    fn release(&mut self) {
+        self.0.lock().unwrap().push("release".into());
+    }
+
+    fn recover_interrupted(&mut self) {
+        self.0.lock().unwrap().push("recover".into());
+    }
+}
+
+#[test]
+fn capture_worker_engages_and_releases_input_boost_around_hold() {
+    let events = Arc::new(Mutex::new(Vec::<String>::new()));
+    let route = test_route();
+    let expected_engage = format!("engage:{}", route.uid);
+    let events_start = Arc::clone(&events);
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let started_tx = Arc::new(Mutex::new(Some(started_tx)));
+
+    let worker = DictationCaptureWorker::with_seams(
+        Box::new(NoopMute),
+        Box::new(RecordingBoost(Arc::clone(&events))),
+        Box::new(move |_| Some(route.clone())),
+        Box::new(|_| {
+            Box::new(TestWatcher {
+                stopped: Arc::new(AtomicBool::new(false)),
+            })
+        }),
+        Duration::from_secs(2),
+        Box::new(move |_dev, relay, _changed| {
+            let events_cl = Arc::clone(&events_start);
+            let started_cl = Arc::clone(&started_tx);
+            Ok(Box::new(FakeGraph {
+                fmt: Arc::new(Mutex::new(PcmStreamFormat {
+                    sample_rate: 16_000.0,
+                    channels: 1,
+                })),
+                running: Arc::new(AtomicBool::new(false)),
+                on_start: Box::new(move |_, _| {
+                    events_cl.lock().unwrap().push("graph_start".into());
+                    let speech = vec![0.2f32; 160];
+                    relay.receive(None, &[&speech], 160);
+                    if let Some(tx) = started_cl.lock().unwrap().take() {
+                        let _ = tx.send(());
+                    }
+                    Ok(())
+                }),
+            }))
+        }),
+    );
+
+    let req = Arc::new(DictationCaptureRequest::new());
+    worker.start(Arc::clone(&req), Arc::new(|_| {}));
+    started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    req.end();
+    let wav = worker.stop(Arc::clone(&req)).unwrap();
+    let _ = std::fs::remove_file(wav);
+    worker.shutdown();
+
+    let log = events.lock().unwrap().clone();
+    assert_eq!(log.first().map(String::as_str), Some("recover"));
+    let engage_pos = log.iter().position(|e| e == &expected_engage).unwrap();
+    let start_pos = log.iter().position(|e| e == "graph_start").unwrap();
+    let release_pos = log.iter().position(|e| e == "release").unwrap();
+    assert!(
+        engage_pos < start_pos && start_pos < release_pos,
+        "unexpected order: {log:?}"
+    );
 }

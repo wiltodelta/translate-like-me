@@ -47,7 +47,7 @@ remain outside the app's direct control.
 
 | Input class | Handling in the app | Coverage and limit |
 |---|---|---|
-| Built-in Mac microphone | Use the HAL-reported input channels/rate; leave hardware processing and gain unchanged | Real metadata/listener and signed graph-preparation checks on this Mac |
+| Built-in Mac microphone | Use the HAL-reported input channels/rate; temporarily raise an active built-in input below 55% to 55% during a hold (leaving 0% muted, >=55%, and external `'emic'` inputs untouched) and restore on release or crash recovery | Real metadata/listener, live 27.5% vs 55% A/B capture/ASR check, and crash-recovery unit tests |
 | Direct Bluetooth, including AirPods/BH74 | Resolve UID, observe profile-related rate/channel changes, rebuild only before nonzero audio with two retries | Deterministic lifecycle coverage; no new physical Bluetooth capture |
 | USB microphone or headset | Require a live input with nonzero input channels, preserve its native graph format | Seven rates and four channel counts simulated through the real writer/loader; no physical USB capture |
 | Wireless headset through USB receiver | Handle its exposed Core Audio USB capabilities; do not assume direct-Bluetooth format or mute semantics | Same USB path, vendor receiver DSP/firmware not certified |
@@ -60,8 +60,10 @@ remain outside the app's direct control.
 bus 1's hardware sample rate and channel count) is the boundary read by the recorder. The
 Float32 WAV preserves that unit's samples, rate and channels; it is not a raw
 copy of Bluetooth packets or a USB interface's physical 16/24-bit wire format.
-No application-level codec selection, system sample-rate write, automatic input
-gain, voice-processing enablement or external driver installation is added.
+No application-level codec selection, system sample-rate write, voice-processing
+enablement or external driver installation is added; only an active internal Mac
+microphone set below 55% (`0% < volume < 55%`, excluding external `'emic'` jack
+sources) is temporarily raised to 55% for the hold and restored afterwards.
 
 ## Route identity and recovery
 

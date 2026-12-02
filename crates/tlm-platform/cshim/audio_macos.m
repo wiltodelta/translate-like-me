@@ -175,6 +175,44 @@ bool tlm_audio_output_set_muted(uint32_t dev, bool muted) {
     return AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof(UInt32), &val) == noErr;
 }
 
+static bool tlm_audio_input_volume_addr(uint32_t dev, AudioObjectPropertyAddress *out_addr) {
+    UInt32 elems[2] = {kAudioObjectPropertyElementMain, 1};
+    for (int i = 0; i < 2; i++) {
+        AudioObjectPropertyAddress a = {
+            kAudioDevicePropertyVolumeScalar,
+            kAudioObjectPropertyScopeInput,
+            elems[i],
+        };
+        if (AudioObjectHasProperty(dev, &a)) {
+            *out_addr = a;
+            return true;
+        }
+    }
+    return false;
+}
+
+float tlm_audio_input_volume(uint32_t dev) {
+    AudioObjectPropertyAddress a;
+    if (!tlm_audio_input_volume_addr(dev, &a)) return -1.0f;
+    Float32 vol = -1.0f;
+    UInt32 size = sizeof(Float32);
+    if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &size, &vol) != noErr ||
+        size != sizeof(Float32) || !isfinite(vol)) {
+        return -1.0f;
+    }
+    return vol;
+}
+
+bool tlm_audio_input_set_volume(uint32_t dev, float volume) {
+    if (!isfinite(volume)) return false;
+    AudioObjectPropertyAddress a;
+    if (!tlm_audio_input_volume_addr(dev, &a)) return false;
+    Boolean settable = false;
+    if (AudioObjectIsPropertySettable(dev, &a, &settable) != noErr || !settable) return false;
+    Float32 clamped = volume < 0.0f ? 0.0f : (volume > 1.0f ? 1.0f : volume);
+    return AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof(Float32), &clamped) == noErr;
+}
+
 // --- Core Audio Property Observer ---
 typedef void (*TlmAudioChangedFn)(uintptr_t ctx);
 

@@ -2,10 +2,12 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use tlm_platform::{
-    AudioInputRoute, AudioInputTransport, DictationMuting, DictationOutputControl, DictationOutputMute,
-    MemoryPreferences, NSEVENT_FLAG_COMMAND, NSEVENT_FLAG_CONTROL, NSEVENT_FLAG_FUNCTION,
-    NSEVENT_FLAG_OPTION, NSEVENT_FLAG_SHIFT, NSEVENT_TYPE_SCROLL_WHEEL, OptionAction, OptionKeyGesture,
-    PcmStreamFormat, PreferencesStore, load_and_resample_16k, query_focused_ax, resolve_input_route_with,
+    AudioInputRoute, AudioInputTransport, DictationInputBoost, DictationInputBoosting,
+    DictationInputVolumeControl, DictationMuting, DictationOutputControl, DictationOutputMute,
+    EXTERNAL_MIC_DATA_SOURCE, MemoryPreferences, NSEVENT_FLAG_COMMAND, NSEVENT_FLAG_CONTROL,
+    NSEVENT_FLAG_FUNCTION, NSEVENT_FLAG_OPTION, NSEVENT_FLAG_SHIFT, NSEVENT_TYPE_SCROLL_WHEEL, OptionAction,
+    OptionKeyGesture, PcmStreamFormat, PreferencesStore, load_and_resample_16k, query_focused_ax,
+    resolve_input_route_with,
 };
 
 struct FakeOutputControl {
@@ -312,4 +314,118 @@ fn focused_ax_query_deserializes_live_cshim_payload() {
         .expect("live Objective-C AX query must deserialize into RawFocusedAxQuery");
     assert_eq!(raw.pid, pid);
     assert!(!raw.rejected);
+}
+
+struct FakeInputVolumeState {
+    device: u32,
+    uid: String,
+    volume: f32,
+    writes: Vec<f32>,
+}
+
+struct FakeInputVolumeControl(Arc<Mutex<FakeInputVolumeState>>);
+
+impl FakeInputVolumeControl {
+    fn new(device: u32, uid: &str, volume: f32) -> (Box<Self>, Arc<Mutex<FakeInputVolumeState>>) {
+        let state = Arc::new(Mutex::new(FakeInputVolumeState {
+            device,
+            uid: uid.to_string(),
+            volume,
+            writes: Vec::new(),
+        }));
+        (Box::new(Self(Arc::clone(&state))), state)
+    }
+}
+
+impl DictationInputVolumeControl for FakeInputVolumeControl {
+    fn input_volume(&self, device: u32) -> Option<f32> {
+        let s = self.0.lock().unwrap();
+        (s.device == device).then_some(s.volume)
+    }
+
+    fn set_input_volume(&self, device: u32, volume: f32) -> bool {
+        let mut s = self.0.lock().unwrap();
+        if s.device != device {
+            return false;
+        }
+        s.volume = volume;
+        s.writes.push(volume);
+        true
+    }
+
+    fn device_by_uid(&self, uid: &str) -> Option<u32> {
+        let s = self.0.lock().unwrap();
+        (s.uid == uid).then_some(s.device)
+    }
+}
+
+#[test]
+fn dictation_input_boost_raises_quiet_builtin_respects_user_changes_and_recovers_after_crash() {
+    let built_in = make_route(
+        77,
+        "BuiltInMicrophoneDevice",
+        AudioInputTransport::BuiltIn,
+        48_000.0,
+    );
+
+    // 1) Quiet built-in mic (27.5%) boosts to 55% and restores on release:
+    let store: Arc<dyn PreferencesStore> = MemoryPreferences::new();
+    let (ctrl, state) = FakeInputVolumeControl::new(77, "BuiltInMicrophoneDevice", 0.275);
+    let mut boost = DictationInputBoost::new(ctrl, Arc::clone(&store));
+    boost.engage(&built_in);
+    assert!((state.lock().unwrap().volume - DictationInputBoost::TARGET_VOLUME).abs() < 1e-5);
+    assert!(store.get_string(DictationInputBoost::KEY).is_some());
+    boost.release();
+    assert!((state.lock().unwrap().volume - 0.275).abs() < 1e-5);
+    assert!(store.get_string(DictationInputBoost::KEY).is_none());
+
+    // 2) Skips muted (0%), already loud (>=55%), Bluetooth, USB, and 3.5 mm external jack ('emic'):
+    for (route, vol) in [
+        (built_in.clone(), 0.0),
+        (built_in.clone(), 0.60),
+        (make_route(90, "usb", AudioInputTransport::Usb, 48_000.0), 0.20),
+        (
+            make_route(95, "airpods", AudioInputTransport::Bluetooth, 24_000.0),
+            0.20,
+        ),
+        (
+            AudioInputRoute {
+                data_source: Some(EXTERNAL_MIC_DATA_SOURCE),
+                ..built_in.clone()
+            },
+            0.20,
+        ),
+    ] {
+        let s: Arc<dyn PreferencesStore> = MemoryPreferences::new();
+        let (c, st) = FakeInputVolumeControl::new(route.device, &route.uid, vol);
+        let mut b = DictationInputBoost::new(c, Arc::clone(&s));
+        b.engage(&route);
+        assert!(st.lock().unwrap().writes.is_empty());
+        assert!(s.get_string(DictationInputBoost::KEY).is_none());
+    }
+
+    // 3) Respects manual user slider change during hold:
+    let store_user: Arc<dyn PreferencesStore> = MemoryPreferences::new();
+    let (ctrl_user, state_user) = FakeInputVolumeControl::new(77, "BuiltInMicrophoneDevice", 0.25);
+    let mut boost_user = DictationInputBoost::new(ctrl_user, Arc::clone(&store_user));
+    boost_user.engage(&built_in);
+    state_user.lock().unwrap().volume = 0.80;
+    boost_user.release();
+    assert!((state_user.lock().unwrap().volume - 0.80).abs() < 1e-5);
+    assert!(store_user.get_string(DictationInputBoost::KEY).is_none());
+
+    // 4) Crash recovery on relaunch restores boosted volume:
+    let store_crash: Arc<dyn PreferencesStore> = MemoryPreferences::new();
+    let (ctrl_c1, state_c) = FakeInputVolumeControl::new(77, "BuiltInMicrophoneDevice", 0.275);
+    let mut before_crash = DictationInputBoost::new(ctrl_c1, Arc::clone(&store_crash));
+    before_crash.engage(&built_in);
+    drop(before_crash);
+    assert!((state_c.lock().unwrap().volume - DictationInputBoost::TARGET_VOLUME).abs() < 1e-5);
+    let mut relaunched = DictationInputBoost::new(
+        Box::new(FakeInputVolumeControl(Arc::clone(&state_c))),
+        Arc::clone(&store_crash),
+    );
+    relaunched.recover_interrupted();
+    assert!((state_c.lock().unwrap().volume - 0.275).abs() < 1e-5);
+    assert!(store_crash.get_string(DictationInputBoost::KEY).is_none());
 }

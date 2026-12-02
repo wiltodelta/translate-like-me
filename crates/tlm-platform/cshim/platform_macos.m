@@ -531,6 +531,8 @@ typedef void (*TlmHttpProgressFn)(uintptr_t ctx, int64_t written_total, int64_t 
 @property (nonatomic, assign) int64_t expectedTotal;
 @property (nonatomic, assign) NSInteger statusCode;
 @property (nonatomic, copy) NSString *etag;
+@property (nonatomic, copy) NSString *linkedEtag;
+@property (nonatomic, assign) BOOL redirectedCrossOrigin;
 @property (nonatomic, copy) NSString *commitHash;
 @property (nonatomic, copy) NSError *streamError;
 @property (nonatomic, assign) bool isTransientError;
@@ -540,28 +542,68 @@ typedef void (*TlmHttpProgressFn)(uintptr_t ctx, int64_t written_total, int64_t 
 @property (nonatomic, strong) dispatch_semaphore_t doneSem;
 @end
 
+static BOOL tlm_same_origin(NSURL *a, NSURL *b) {
+    if (!a || !b) return YES;
+    NSString *sa = a.scheme ?: @"";
+    NSString *sb = b.scheme ?: @"";
+    NSString *ha = a.host ?: @"";
+    NSString *hb = b.host ?: @"";
+    if ([sa caseInsensitiveCompare:sb] != NSOrderedSame ||
+        [ha caseInsensitiveCompare:hb] != NSOrderedSame) {
+        return NO;
+    }
+    NSNumber *pa = a.port ?: ([sa caseInsensitiveCompare:@"https"] == NSOrderedSame ? @443 : @80);
+    NSNumber *pb = b.port ?: ([sb caseInsensitiveCompare:@"https"] == NSOrderedSame ? @443 : @80);
+    return [pa isEqualToNumber:pb];
+}
+
 @implementation TlmDownloadDelegate
+- (void)captureMetadataFromResponse:(NSHTTPURLResponse *)http isRedirect:(BOOL)isRedirect {
+    NSString *linked = [http valueForHTTPHeaderField:@"x-linked-etag"];
+    if (linked.length > 0) self.linkedEtag = linked;
+    NSString *commit = [http valueForHTTPHeaderField:@"x-repo-commit"];
+    if (commit.length > 0) self.commitHash = commit;
+    if (!isRedirect) {
+        NSString *et = [http valueForHTTPHeaderField:@"etag"];
+        if (et.length > 0) self.etag = et;
+    }
+}
+
+- (void)URLSession:(NSURLSession *)session
+              task:(NSURLSessionTask *)task
+willPerformHTTPRedirection:(NSHTTPURLResponse *)response
+        newRequest:(NSURLRequest *)request
+ completionHandler:(void (^)(NSURLRequest * _Nullable))completionHandler {
+    (void)session;
+    [self captureMetadataFromResponse:response isRedirect:YES];
+    if (!tlm_same_origin(task.originalRequest.URL, request.URL)) {
+        self.redirectedCrossOrigin = YES;
+    }
+    NSMutableURLRequest *forwarded = [request mutableCopy];
+    if (self.startOffset > 0 && ![forwarded valueForHTTPHeaderField:@"Range"]) {
+        [forwarded setValue:[NSString stringWithFormat:@"bytes=%lld-", self.startOffset]
+         forHTTPHeaderField:@"Range"];
+    }
+    completionHandler(forwarded);
+}
+
 - (void)URLSession:(NSURLSession *)session
           dataTask:(NSURLSessionDataTask *)dataTask
 didReceiveResponse:(NSURLResponse *)response
  completionHandler:(void (^)(NSURLSessionResponseDisposition))completionHandler {
+    (void)session;
+    (void)dataTask;
     if ([response isKindOfClass:[NSHTTPURLResponse class]]) {
         NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
         self.statusCode = http.statusCode;
-        NSDictionary *headers = http.allHeaderFields;
-        for (NSString *k in headers) {
-            if ([k caseInsensitiveCompare:@"x-linked-etag"] == NSOrderedSame ||
-                ([k caseInsensitiveCompare:@"etag"] == NSOrderedSame && !self.etag)) {
-                self.etag = [headers[k] description];
-            } else if ([k caseInsensitiveCompare:@"x-repo-commit"] == NSOrderedSame) {
-                self.commitHash = [headers[k] description];
-            }
-        }
+        [self captureMetadataFromResponse:http isRedirect:NO];
         int64_t contentLen = response.expectedContentLength;
         if (http.statusCode == 200 && self.startOffset > 0 && self.file) {
+            fflush(self.file);
             fseeko(self.file, 0, SEEK_SET);
             ftruncate(fileno(self.file), 0);
             self.startOffset = 0;
+            self.receivedBytes = 0;
         }
         self.expectedTotal = contentLen > 0 ? (self.startOffset + contentLen) : -1;
     }
@@ -614,7 +656,9 @@ int32_t tlm_http_download_file(
     uintptr_t progress_ctx,
     TlmHttpProgressFn progress_fn,
     char **out_etag,
+    char **out_linked_etag,
     char **out_commit,
+    bool *out_cross_origin,
     bool *out_transient,
     char **out_error
 ) {
@@ -659,7 +703,9 @@ int32_t tlm_http_download_file(
         fclose(fp);
 
         if (out_etag) *out_etag = tlm_dup_nsstring(del.etag);
+        if (out_linked_etag) *out_linked_etag = tlm_dup_nsstring(del.linkedEtag);
         if (out_commit) *out_commit = tlm_dup_nsstring(del.commitHash);
+        if (out_cross_origin) *out_cross_origin = del.redirectedCrossOrigin ? true : false;
         if (out_transient) *out_transient = del.isTransientError;
         if (del.streamError) {
             if (out_error) *out_error = tlm_dup_nsstring([del.streamError localizedDescription]);

@@ -95,6 +95,11 @@ preparation, preview, approval and live verification.
 - `build.sh` uses `--build-system native`, which does not track `unsafeFlags`
   static libraries (`target/swift-ffi/libtlm_ffi.a`) as link inputs; keep its
   `cmp -s` + stale-binary removal guard so Rust-only edits always relink.
+- Hugging Face LFS/Xet downloads send the authoritative file SHA-256 in
+  `x-linked-etag` on the 302 redirect while the cross-origin Xet CDN returns a
+  different 64-char `ETag`; capture `x-linked-etag` in
+  `willPerformHTTPRedirection` (`platform_macos.m`) and ignore cross-origin CDN
+  `ETag` values in `HubClient`.
 - The app manifest uses SwiftPM tools 6.2; MLX Swift requires Swift 6.3.
   Collections 1.7 supports Swift 6.2.4+ through `Package@swift-6.2.swift`.
   CI selects the newest installed Xcode in `.github/workflows/build.yml`.

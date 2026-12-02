@@ -5,8 +5,8 @@ use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 use tlm_platform::{
-    AudioInputRoute, AudioInputWatching, DictationMuting, InputAudioGraph, Logger, PcmStreamFormat,
-    spawn_thread,
+    AudioInputRoute, AudioInputWatching, DictationInputBoosting, DictationMuting, InputAudioGraph, Logger,
+    PcmStreamFormat, spawn_thread,
 };
 
 use crate::audio::capture_request::{DictationCaptureRequest, MakeGraphFn, ResolveInputFn};
@@ -24,6 +24,7 @@ pub(crate) struct WorkerInner {
     resolve_input: ResolveInputFn,
     input_observer: Option<Box<dyn AudioInputWatching>>,
     mute: Box<dyn DictationMuting>,
+    input_boost: Box<dyn DictationInputBoosting>,
     engine: Option<Box<dyn InputAudioGraph>>,
     format: Option<PcmStreamFormat>,
     input_route: Option<AudioInputRoute>,
@@ -45,8 +46,10 @@ impl WorkerInner {
         first_buffer_limit: Duration,
         resolve_input: ResolveInputFn,
         mut mute: Box<dyn DictationMuting>,
+        mut input_boost: Box<dyn DictationInputBoosting>,
     ) -> Self {
         mute.recover_interrupted();
+        input_boost.recover_interrupted();
         Self {
             tx,
             pending_input_check,
@@ -56,6 +59,7 @@ impl WorkerInner {
             resolve_input,
             input_observer: None,
             mute,
+            input_boost,
             engine: None,
             format: None,
             input_route: None,
@@ -242,6 +246,9 @@ impl WorkerInner {
             relay.attach(Arc::clone(&capture), Arc::clone(ended));
         }
         self.mute.engage();
+        if let Some(ref route) = self.input_route {
+            self.input_boost.engage(route);
+        }
         if !request.is_active() {
             return Err(DictationError::Cancelled);
         }
@@ -315,6 +322,7 @@ impl WorkerInner {
             relay.detach(flush);
         }
         self.mute.release();
+        self.input_boost.release();
     }
 
     fn settle(&mut self) {
@@ -330,6 +338,7 @@ impl WorkerInner {
             return;
         }
         self.mute.recover_interrupted();
+        self.input_boost.recover_interrupted();
         let res = self.ensure_prepared().and_then(|_| {
             self.engine
                 .as_mut()

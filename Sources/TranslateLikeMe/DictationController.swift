@@ -334,7 +334,8 @@ extension DictationController {
             session.transition(enabled ? .ready : .disabled, for: id)
         } else {
             let kind = String(describing: type(of: failure))
-            dictationLog.error("Dictation failed (\(kind, privacy: .public))")
+            let detail = String(describing: failure)
+            dictationLog.error("Dictation failed (\(kind, privacy: .public)): \(detail, privacy: .public)")
             let message = switch failure {
             case DictationError.microphone, DictationError.insufficientStorage, DictationError.recognitionLimit:
                 failure.localizedDescription

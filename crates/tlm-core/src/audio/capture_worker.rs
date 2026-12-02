@@ -5,8 +5,8 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use tlm_platform::{
-    AuhalInputGraph, DictationMuting, DictationOutputMute, SystemAudioInputObserver,
-    resolve_live_input_route, spawn_thread,
+    AuhalInputGraph, DictationInputBoost, DictationInputBoosting, DictationMuting, DictationOutputMute,
+    SystemAudioInputObserver, resolve_live_input_route, spawn_thread,
 };
 use uuid::Uuid;
 
@@ -55,6 +55,7 @@ impl DictationCaptureWorker {
     pub fn live(mute: Box<dyn DictationMuting>) -> Self {
         Self::with_seams(
             mute,
+            Box::new(DictationInputBoost::live()),
             Box::new(resolve_live_input_route),
             Box::new(|changed| Box::new(SystemAudioInputObserver::new(changed))),
             Duration::from_secs(1),
@@ -78,6 +79,7 @@ impl DictationCaptureWorker {
 
     pub fn with_seams(
         mute: Box<dyn DictationMuting>,
+        input_boost: Box<dyn DictationInputBoosting>,
         resolve_input: ResolveInputFn,
         observe_inputs: ObserveInputsFn,
         first_buffer_limit: Duration,
@@ -94,6 +96,7 @@ impl DictationCaptureWorker {
                 first_buffer_limit,
                 resolve_input,
                 mute,
+                input_boost,
             );
             let tx_obs = inner.sender();
             inner.set_observer(observe_inputs(Box::new(move || {

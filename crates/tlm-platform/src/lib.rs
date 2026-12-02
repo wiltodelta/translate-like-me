@@ -2,6 +2,7 @@
 
 pub mod audio_devices;
 pub mod audio_hal;
+pub mod audio_input_boost;
 pub mod audio_mute;
 pub mod ax_selection;
 pub mod bridge_client;
@@ -24,6 +25,10 @@ pub use audio_devices::{
 };
 pub use audio_hal::{
     AuhalInputGraph, InputAudioGraph, LoadedResampledAudio, PcmStreamFormat, load_and_resample_16k,
+};
+pub use audio_input_boost::{
+    CoreAudioInputVolumeControl, DictationInputBoost, DictationInputBoosting, DictationInputVolumeControl,
+    EXTERNAL_MIC_DATA_SOURCE,
 };
 pub use audio_mute::{
     AudioInputWatching, CoreAudioOutputControl, DictationMuting, DictationOutputControl, DictationOutputMute,

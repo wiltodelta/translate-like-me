@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tlm_platform::{HttpDownloader, SystemHttpDownloader};
+use tlm_platform::{HttpDownloader, Logger, SystemHttpDownloader};
 
 use crate::models::snapshot::{SnapshotError, hash_file_git_blob_sha1, hash_file_sha256};
 
@@ -84,14 +84,13 @@ impl<'a> HubClient<'a> {
             })?;
         }
 
-        let resume_from = std::fs::metadata(&incomplete_path)
+        let mut resume_from = std::fs::metadata(&incomplete_path)
             .map(|m| if m.is_file() { m.len() } else { 0 })
             .unwrap_or(0);
         let url = self.file_url(repo_id, revision, relative_file);
 
-        let resp = self
-            .downloader
-            .download_to_file(
+        let resp = loop {
+            let attempt = self.downloader.download_to_file(
                 &url,
                 &incomplete_path,
                 resume_from,
@@ -103,17 +102,29 @@ impl<'a> HubClient<'a> {
                         on_fraction((written as f64 / tot as f64).clamp(0.0, 1.0));
                     }
                 },
-            )
-            .map_err(|f| {
-                if f.cancelled {
-                    SnapshotError::Cancelled
-                } else {
-                    SnapshotError::FetchFailed {
+            );
+            match attempt {
+                Ok(meta) => break meta,
+                Err(f) if f.cancelled => return Err(SnapshotError::Cancelled),
+                Err(f) if f.status_code == Some(416) && resume_from > 0 => {
+                    Logger::new("models").warning(&format!(
+                        "Model download {repo_id}/{relative_file} received HTTP 416 at offset {resume_from}; resetting partial file"
+                    ));
+                    let _ = std::fs::remove_file(&incomplete_path);
+                    resume_from = 0;
+                }
+                Err(f) => {
+                    Logger::new("models").error(&format!(
+                        "Model download failed for {repo_id}/{relative_file}: {} (transient={})",
+                        f.message, f.transient
+                    ));
+                    return Err(SnapshotError::FetchFailed {
                         message: f.message,
                         transient: f.transient,
-                    }
+                    });
                 }
-            })?;
+            }
+        };
 
         std::fs::rename(&incomplete_path, &dest).map_err(|e| SnapshotError::FetchFailed {
             message: e.to_string(),
@@ -121,13 +132,16 @@ impl<'a> HubClient<'a> {
         })?;
 
         let final_size = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
-        let etag = resp
-            .etag
-            .map(|e| normalize_etag(&e))
-            .filter(|e| e.len() == 64 || e.len() == 40)
+        // Hugging Face returns the authoritative SHA-256 / Git-blob SHA-1 in `x-linked-etag`
+        // on the redirect; a cross-origin CDN `ETag` (such as Xet) is not the file's SHA-256.
+        let trusted_etag = resp
+            .linked_etag
+            .or_else(|| (!resp.redirected_cross_origin).then_some(resp.etag).flatten());
+        let etag = trusted_etag
+            .map(|e| normalize_etag(&e).to_ascii_lowercase())
+            .filter(|e| (e.len() == 64 || e.len() == 40) && e.bytes().all(|b| b.is_ascii_hexdigit()))
             .map(Ok)
             .unwrap_or_else(|| {
-                // Compute deterministic hash when redirect stripped ETag or returned opaque ETag.
                 if final_size > 10_000_000 {
                     hash_file_sha256(&dest, cancel)
                 } else {

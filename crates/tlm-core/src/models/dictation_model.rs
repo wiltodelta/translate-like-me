@@ -489,6 +489,10 @@ fn remove_if_exists(path: &Path) -> Result<(), String> {
 fn map_snapshot_err(err: SnapshotError) -> DictationError {
     match err {
         SnapshotError::Cancelled => DictationError::Cancelled,
-        SnapshotError::Incomplete | SnapshotError::FetchFailed { .. } => DictationError::NotReady,
+        other => {
+            tlm_platform::Logger::new("dictation")
+                .error(&format!("Dictation model snapshot failed: {other:?}"));
+            DictationError::NotReady
+        }
     }
 }

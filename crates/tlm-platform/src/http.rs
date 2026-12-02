@@ -17,7 +17,9 @@ unsafe extern "C" {
         progress_ctx: usize,
         progress_fn: Option<TlmHttpProgressFn>,
         out_etag: *mut *mut c_char,
+        out_linked_etag: *mut *mut c_char,
         out_commit: *mut *mut c_char,
+        out_cross_origin: *mut bool,
         out_transient: *mut bool,
         out_error: *mut *mut c_char,
     ) -> i32;
@@ -29,12 +31,15 @@ unsafe extern "C" {
 pub struct DownloadResponseMeta {
     pub status_code: i32,
     pub etag: Option<String>,
+    pub linked_etag: Option<String>,
     pub commit_hash: Option<String>,
+    pub redirected_cross_origin: bool,
 }
 
 #[derive(Debug, Clone)]
 pub struct DownloadFailure {
     pub message: String,
+    pub status_code: Option<i32>,
     pub transient: bool,
     pub cancelled: bool,
 }
@@ -76,6 +81,7 @@ impl HttpDownloader for SystemHttpDownloader {
         if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
             return Err(DownloadFailure {
                 message: "Cancelled".into(),
+                status_code: None,
                 transient: false,
                 cancelled: true,
             });
@@ -85,6 +91,7 @@ impl HttpDownloader for SystemHttpDownloader {
             let Some(c_url) = to_cstring(url) else {
                 return Err(DownloadFailure {
                     message: "Invalid URL".into(),
+                    status_code: None,
                     transient: false,
                     cancelled: false,
                 });
@@ -92,6 +99,7 @@ impl HttpDownloader for SystemHttpDownloader {
             let Some(c_dest) = to_cstring(&incomplete_dest.to_string_lossy()) else {
                 return Err(DownloadFailure {
                     message: "Invalid destination path".into(),
+                    status_code: None,
                     transient: false,
                     cancelled: false,
                 });
@@ -100,7 +108,9 @@ impl HttpDownloader for SystemHttpDownloader {
             let ctx_ptr = (&raw mut cb_ref) as usize;
             let cancel_ptr = cancel.map_or(std::ptr::null(), |c| c as *const AtomicBool);
             let mut out_etag: *mut c_char = std::ptr::null_mut();
+            let mut out_linked_etag: *mut c_char = std::ptr::null_mut();
             let mut out_commit: *mut c_char = std::ptr::null_mut();
+            let mut out_cross_origin = false;
             let mut out_transient = false;
             let mut out_err: *mut c_char = std::ptr::null_mut();
 
@@ -113,18 +123,22 @@ impl HttpDownloader for SystemHttpDownloader {
                     ctx_ptr,
                     Some(trampoline_progress),
                     &raw mut out_etag,
+                    &raw mut out_linked_etag,
                     &raw mut out_commit,
+                    &raw mut out_cross_origin,
                     &raw mut out_transient,
                     &raw mut out_err,
                 )
             };
             let etag = unsafe { take_malloc_cstring(out_etag) };
+            let linked_etag = unsafe { take_malloc_cstring(out_linked_etag) };
             let commit_hash = unsafe { take_malloc_cstring(out_commit) };
             let err_msg = unsafe { take_malloc_cstring(out_err) };
 
             if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
                 return Err(DownloadFailure {
                     message: "Cancelled".into(),
+                    status_code: None,
                     transient: false,
                     cancelled: true,
                 });
@@ -132,6 +146,7 @@ impl HttpDownloader for SystemHttpDownloader {
             if !(200..300).contains(&code) {
                 return Err(DownloadFailure {
                     message: err_msg.unwrap_or_else(|| format!("Download failed (HTTP {code})")),
+                    status_code: (code > 0).then_some(code),
                     transient: out_transient,
                     cancelled: false,
                 });
@@ -139,7 +154,9 @@ impl HttpDownloader for SystemHttpDownloader {
             Ok(DownloadResponseMeta {
                 status_code: code,
                 etag,
+                linked_etag,
                 commit_hash,
+                redirected_cross_origin: out_cross_origin,
             })
         }
         #[cfg(not(target_os = "macos"))]
@@ -147,6 +164,7 @@ impl HttpDownloader for SystemHttpDownloader {
             let _ = (url, incomplete_dest, resume_from, on_progress);
             Err(DownloadFailure {
                 message: "HTTP downloader not configured on this platform".into(),
+                status_code: None,
                 transient: false,
                 cancelled: false,
             })

@@ -64,7 +64,25 @@ impl ModelSnapshot {
             let _ = std::fs::remove_file(&file);
         }
         Self::resuming(&self.root, cancel, &mut pause, &mut fetch)?;
-        if !self.is_complete() || !self.invalid_files(cancel)?.is_empty() {
+        let missing = self.missing_files();
+        if !missing.is_empty() {
+            Logger::new("models").error(&format!(
+                "Model snapshot incomplete at {}: missing={missing:?}",
+                self.root.display()
+            ));
+            return Err(SnapshotError::Incomplete);
+        }
+        let remaining_invalid = self.invalid_files(cancel)?;
+        if !remaining_invalid.is_empty() {
+            let rels: Vec<String> = remaining_invalid
+                .iter()
+                .filter_map(|p| p.strip_prefix(&self.root).ok())
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            Logger::new("models").error(&format!(
+                "Model snapshot verification failed at {}: invalid={rels:?}",
+                self.root.display()
+            ));
             return Err(SnapshotError::Incomplete);
         }
         Ok(self.root.clone())
@@ -135,13 +153,26 @@ impl ModelSnapshot {
         walk(root)
     }
 
+    fn has_required_file(folder: &Path, part: &str) -> bool {
+        std::fs::metadata(folder.join(part))
+            .map(|m| m.is_file() && m.len() > 0)
+            .unwrap_or(false)
+    }
+
+    pub fn missing_files(&self) -> Vec<String> {
+        let folder = self.folder();
+        self.required
+            .iter()
+            .filter(|part| !Self::has_required_file(&folder, part))
+            .cloned()
+            .collect()
+    }
+
     pub fn is_complete(&self) -> bool {
         let folder = self.folder();
-        self.required.iter().all(|part| {
-            std::fs::metadata(folder.join(part))
-                .map(|m| m.is_file() && m.len() > 0)
-                .unwrap_or(false)
-        })
+        self.required
+            .iter()
+            .all(|part| Self::has_required_file(&folder, part))
     }
 
     pub fn invalid_files(&self, cancel: Option<&AtomicBool>) -> Result<Vec<PathBuf>, SnapshotError> {
