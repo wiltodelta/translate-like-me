@@ -1,12 +1,13 @@
 use std::collections::HashMap;
 use std::ffi::c_char;
 use std::io::{Read, Write};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::io::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use uuid::Uuid;
@@ -155,10 +156,30 @@ pub(crate) fn read_framed_lines(
     }
 }
 
+fn make_wake_pipe() -> Result<(OwnedFd, OwnedFd), String> {
+    let mut fds = [0i32; 2];
+    if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    for fd in fds {
+        unsafe {
+            let flags = libc::fcntl(fd, libc::F_GETFL);
+            if flags >= 0 {
+                let _ = libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+            }
+            let _ = libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+        }
+    }
+    Ok(unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) })
+}
+
 pub struct UnixBridgeServer {
     socket_path: PathBuf,
     running: Arc<AtomicBool>,
+    wake_write: OwnedFd,
     writers: Arc<Mutex<HashMap<Uuid, UnixStream>>>,
+    accept_thread: Mutex<Option<JoinHandle<()>>>,
+    reader_threads: Arc<Mutex<Vec<JoinHandle<()>>>>,
     on_client_count: Arc<dyn Fn(usize) + Send + Sync>,
     on_client_disconnected: Arc<dyn Fn(Uuid) + Send + Sync>,
 }
@@ -180,16 +201,20 @@ impl UnixBridgeServer {
         let _ = std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600));
         configure_nosigpipe(listener.as_raw_fd());
         let _ = listener.set_nonblocking(true);
+        let (wake_read, wake_write) = make_wake_pipe()?;
 
         let running = Arc::new(AtomicBool::new(true));
         let writers: Arc<Mutex<HashMap<Uuid, UnixStream>>> = Arc::new(Mutex::new(HashMap::new()));
+        let reader_threads: Arc<Mutex<Vec<JoinHandle<()>>>> = Arc::new(Mutex::new(Vec::new()));
 
         let run_flag = Arc::clone(&running);
         let writers_accept = Arc::clone(&writers);
+        let readers_accept = Arc::clone(&reader_threads);
         let count_cb = Arc::clone(&on_client_count);
         let disc_cb = Arc::clone(&on_client_disconnected);
 
-        crate::process::spawn_thread(move || {
+        let accept_handle = crate::process::spawn_thread(move || {
+            let _wake_guard = wake_read;
             while run_flag.load(Ordering::Acquire) {
                 match listener.accept() {
                     Ok((stream, _)) => {
@@ -205,11 +230,15 @@ impl UnixBridgeServer {
                         let client_id = Uuid::new_v4();
                         let count = {
                             let mut map = writers_accept.lock().unwrap();
+                            if !run_flag.load(Ordering::Acquire) {
+                                let _ = writer.shutdown(std::net::Shutdown::Both);
+                                break;
+                            }
                             map.insert(client_id, writer);
                             map.len()
                         };
                         count_cb(count);
-                        spawn_server_client_reader(
+                        let reader_handle = spawn_server_client_reader(
                             client_id,
                             stream,
                             Arc::clone(&run_flag),
@@ -218,18 +247,28 @@ impl UnixBridgeServer {
                             Arc::clone(&disc_cb),
                             Arc::clone(&on_request_line),
                         );
+                        let mut threads = readers_accept.lock().unwrap();
+                        threads.retain(|h| !h.is_finished());
+                        threads.push(reader_handle);
                     }
                     Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        let mut pfd = libc::pollfd {
-                            fd: listener.as_raw_fd(),
-                            events: libc::POLLIN,
-                            revents: 0,
-                        };
+                        let mut pfds = [
+                            libc::pollfd {
+                                fd: listener.as_raw_fd(),
+                                events: libc::POLLIN,
+                                revents: 0,
+                            },
+                            libc::pollfd {
+                                fd: _wake_guard.as_raw_fd(),
+                                events: libc::POLLIN,
+                                revents: 0,
+                            },
+                        ];
                         unsafe {
-                            let _ = libc::poll(&raw mut pfd, 1, 100);
+                            let _ = libc::poll(pfds.as_mut_ptr(), pfds.len() as libc::nfds_t, -1);
                         }
                     }
-                    Err(_) => std::thread::sleep(Duration::from_millis(50)),
+                    Err(_) => std::thread::sleep(Duration::from_millis(25)),
                 }
             }
         });
@@ -237,39 +276,31 @@ impl UnixBridgeServer {
         Ok(Self {
             socket_path,
             running,
+            wake_write,
             writers,
+            accept_thread: Mutex::new(Some(accept_handle)),
+            reader_threads,
             on_client_count,
             on_client_disconnected,
         })
     }
 
     pub fn broadcast_line(&self, event_json: &str) {
-        let mut dead = Vec::new();
-        let count_after = {
-            let mut map = self.writers.lock().unwrap();
-            for (id, stream) in map.iter_mut() {
-                if !write_line_all(stream, event_json) {
-                    dead.push(*id);
-                }
+        let mut map = self.writers.lock().unwrap();
+        for stream in map.values_mut() {
+            if !write_line_all(stream, event_json) {
+                let _ = stream.shutdown(std::net::Shutdown::Both);
             }
-            for id in &dead {
-                if let Some(s) = map.remove(id) {
-                    let _ = s.shutdown(std::net::Shutdown::Both);
-                }
-            }
-            map.len()
-        };
-        if !dead.is_empty() {
-            for id in dead {
-                (self.on_client_disconnected)(id);
-            }
-            (self.on_client_count)(count_after);
         }
     }
 
     pub fn stop(&self) {
         if !self.running.swap(false, Ordering::AcqRel) {
             return;
+        }
+        let wake_byte: u8 = 1;
+        unsafe {
+            let _ = libc::write(self.wake_write.as_raw_fd(), (&raw const wake_byte).cast(), 1);
         }
         let ids: Vec<Uuid> = {
             let mut map = self.writers.lock().unwrap();
@@ -280,6 +311,13 @@ impl UnixBridgeServer {
             keys
         };
         let _ = std::fs::remove_file(&self.socket_path);
+        if let Some(handle) = self.accept_thread.lock().unwrap().take() {
+            let _ = handle.join();
+        }
+        let readers: Vec<JoinHandle<()>> = std::mem::take(&mut *self.reader_threads.lock().unwrap());
+        for handle in readers {
+            let _ = handle.join();
+        }
         for id in &ids {
             (self.on_client_disconnected)(*id);
         }
@@ -303,7 +341,7 @@ fn spawn_server_client_reader(
     count_cb: Arc<dyn Fn(usize) + Send + Sync>,
     disc_cb: Arc<dyn Fn(Uuid) + Send + Sync>,
     on_request_line: Arc<dyn Fn(Uuid, String) -> Option<String> + Send + Sync>,
-) {
+) -> JoinHandle<()> {
     crate::process::spawn_thread(move || {
         read_framed_lines(&mut reader, &running, |line| {
             let writers_reply = Arc::clone(&writers);
@@ -330,5 +368,5 @@ fn spawn_server_client_reader(
             disc_cb(client_id);
             count_cb(new_count);
         }
-    });
+    })
 }

@@ -1,9 +1,11 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
 #[cfg(target_os = "macos")]
 type TlmOptionEventFn = extern "C" fn(usize, u32, u16, u64, u64);
+#[cfg(target_os = "macos")]
+type TlmOptionReleaseFn = extern "C" fn(usize);
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" {
@@ -11,6 +13,7 @@ unsafe extern "C" {
     fn tlm_option_monitor_start(
         ctx: usize,
         cb: Option<TlmOptionEventFn>,
+        release_ctx: Option<TlmOptionReleaseFn>,
         out_has_global: *mut bool,
         out_count: *mut i32,
     ) -> *mut std::ffi::c_void;
@@ -106,7 +109,7 @@ impl OptionKeyGesture {
 pub type OptionCancelEventFn = Box<dyn Fn(u32, u64, u64) + Send + Sync>;
 
 struct MonitorContext {
-    gesture: Mutex<OptionKeyGesture>,
+    gesture: Arc<Mutex<OptionKeyGesture>>,
     on_cancel_event: Option<OptionCancelEventFn>,
     on_action: Box<dyn Fn(OptionAction) + Send + Sync>,
 }
@@ -116,7 +119,11 @@ extern "C" fn option_event_trampoline(ctx: usize, ev_type: u32, key_code: u16, f
     if ctx == 0 {
         return;
     }
-    let mc = unsafe { &*(ctx as *const MonitorContext) };
+    let ptr = ctx as *const MonitorContext;
+    let mc = unsafe {
+        Arc::increment_strong_count(ptr);
+        Arc::from_raw(ptr)
+    };
     let action = mc
         .gesture
         .lock()
@@ -132,10 +139,17 @@ extern "C" fn option_event_trampoline(ctx: usize, ev_type: u32, key_code: u16, f
     }
 }
 
+#[cfg(target_os = "macos")]
+extern "C" fn option_release_trampoline(ctx: usize) {
+    if ctx != 0 {
+        unsafe { drop(Arc::from_raw(ctx as *const MonitorContext)) };
+    }
+}
+
 pub struct OptionHoldMonitor {
     #[cfg(target_os = "macos")]
     ptr: *mut std::ffi::c_void,
-    ctx_box: *mut MonitorContext,
+    gesture: Option<Arc<Mutex<OptionKeyGesture>>>,
 }
 
 unsafe impl Send for OptionHoldMonitor {}
@@ -151,7 +165,7 @@ impl OptionHoldMonitor {
         Self {
             #[cfg(target_os = "macos")]
             ptr: std::ptr::null_mut(),
-            ctx_box: std::ptr::null_mut(),
+            gesture: None,
         }
     }
 
@@ -167,52 +181,52 @@ impl OptionHoldMonitor {
         #[cfg(not(target_os = "macos"))]
         let init_flags = 0u64;
 
-        let ctx = Box::into_raw(Box::new(MonitorContext {
-            gesture: Mutex::new(OptionKeyGesture::new(key_code, init_flags)),
-            on_cancel_event,
-            on_action,
-        }));
-        self.ctx_box = ctx;
+        let gesture = Arc::new(Mutex::new(OptionKeyGesture::new(key_code, init_flags)));
+        self.gesture = Some(Arc::clone(&gesture));
 
         #[cfg(target_os = "macos")]
         {
+            let ctx = Arc::into_raw(Arc::new(MonitorContext {
+                gesture,
+                on_cancel_event,
+                on_action,
+            }));
             let mut has_global = false;
             let mut count = 0i32;
             let ptr = unsafe {
                 tlm_option_monitor_start(
                     ctx as usize,
                     Some(option_event_trampoline),
+                    Some(option_release_trampoline),
                     &raw mut has_global,
                     &raw mut count,
                 )
             };
+            if ptr.is_null() {
+                unsafe { drop(Arc::from_raw(ctx)) };
+            }
             self.ptr = ptr;
             (has_global, count)
         }
         #[cfg(not(target_os = "macos"))]
         {
+            let _ = (on_cancel_event, on_action);
             (false, 0)
         }
     }
 
     pub fn cancel_current_hold(&self) -> Option<OptionAction> {
-        if self.ctx_box.is_null() {
-            return None;
-        }
-        let mc = unsafe { &*self.ctx_box };
-        mc.gesture.lock().unwrap().cancel()
+        let gesture = self.gesture.as_ref()?;
+        gesture.lock().unwrap().cancel()
     }
 
     pub fn stop(&mut self) -> Option<OptionAction> {
         let cancelled = self.cancel_current_hold();
+        self.gesture = None;
         #[cfg(target_os = "macos")]
         if !self.ptr.is_null() {
             unsafe { tlm_option_monitor_stop(self.ptr) };
             self.ptr = std::ptr::null_mut();
-        }
-        if !self.ctx_box.is_null() {
-            unsafe { drop(Box::from_raw(self.ctx_box)) };
-            self.ctx_box = std::ptr::null_mut();
         }
         cancelled
     }

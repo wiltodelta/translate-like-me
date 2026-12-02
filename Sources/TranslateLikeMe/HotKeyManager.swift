@@ -74,10 +74,13 @@ final class HotKeyManager {
     }
 
     func pause() {
-        struct PauseReply: Decodable { let bridgeOption: Int?? }
+        struct PauseReply: Decodable {
+            let active: Bool
+            let keyCode: Int?
+        }
         if let reply: PauseReply = try? FFIBridge.callDict("platform.hotkeysPause", ["paused": true]),
-           reply.bridgeOption != nil {
-            BridgeClient.shared.setOptionHoldKey(nil)
+           reply.active {
+            BridgeClient.shared.setOptionHoldKey(reply.keyCode)
         }
     }
 

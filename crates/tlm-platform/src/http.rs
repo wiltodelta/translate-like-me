@@ -178,7 +178,7 @@ impl HttpDownloader for SystemHttpDownloader {
         #[cfg(target_os = "macos")]
         {
             let cancel_ptr = cancel.map_or(std::ptr::null(), |c| c as *const AtomicBool);
-            if !unsafe { tlm_wait_for_network(cancel_ptr, 60.0) } {
+            if !unsafe { tlm_wait_for_network(cancel_ptr, 0.0) } {
                 return false;
             }
         }

@@ -276,7 +276,6 @@ private let bridgeServerCountTrampoline: TlmBridgeClientCountFn = { rawCtx, coun
 
 public final class BridgeHostServer {
     private var handle: UnsafeMutableRawPointer?
-    private var callbackBox: Unmanaged<BridgeServerCallbackBox>?
     private let socketURL: URL
     private let sameUserOnly: Bool
     private let onClientCountChanged: @Sendable (Int) -> Void
@@ -297,13 +296,11 @@ public final class BridgeHostServer {
         let retained = Unmanaged.passRetained(BridgeServerCallbackBox(onClientCountChanged))
         let ctx = UInt(bitPattern: retained.toOpaque())
         let ptr = socketURL.path.withCString { cPath in
-            tlm_bridge_server_start(cPath, sameUserOnly, ctx, bridgeServerCountTrampoline)
+            tlm_bridge_server_start(
+                cPath, sameUserOnly, ctx, bridgeServerCountTrampoline, ffiReleaseObjectTrampoline
+            )
         }
-        guard let ptr else {
-            retained.release()
-            return false
-        }
-        callbackBox = retained
+        guard let ptr else { return false }
         handle = ptr
         return true
     }
@@ -318,10 +315,6 @@ public final class BridgeHostServer {
         if let ptr = handle {
             handle = nil
             tlm_bridge_server_stop_and_free(ptr)
-        }
-        if let box = callbackBox {
-            callbackBox = nil
-            box.release()
         }
     }
 

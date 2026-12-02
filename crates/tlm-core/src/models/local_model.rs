@@ -309,7 +309,13 @@ impl LocalModelFiles {
         for part in model.repositories() {
             let root = self.root_of(&part);
             let required_names: Vec<String> = part.files.iter().map(|(n, _)| n.clone()).collect();
-            let snapshot = ModelSnapshot::new(root.clone(), part.revision.clone(), "", required_names);
+            let expected_sizes = part
+                .files
+                .iter()
+                .filter_map(|(n, b)| u64::try_from(*b).ok().map(|sz| (n.clone(), sz)))
+                .collect();
+            let snapshot = ModelSnapshot::new(root.clone(), part.revision.clone(), "", required_names)
+                .with_expected_sizes(expected_sizes);
             let start = done;
             snapshot
                 .prepare(

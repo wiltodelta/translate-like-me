@@ -117,6 +117,8 @@ impl WorkerInner {
                 if self.current.as_ref().is_some_and(|c| c.id == request.id) {
                     self.discard_current();
                     self.settle();
+                } else {
+                    let _ = std::fs::remove_file(&request.url);
                 }
             }
             WorkerCmd::InputDevicesChanged => {
@@ -185,6 +187,7 @@ impl WorkerInner {
     }
 
     fn restarts_startup(&mut self, request: Arc<DictationCaptureRequest>, cause: &str) -> bool {
+        self.stop_capture(false);
         self.tear_down();
         if let Some(ref cap) = self.capture {
             let _ = cap.finish();
@@ -206,7 +209,9 @@ impl WorkerInner {
         }
         Logger::new("dictation").error(&format!("Dictation capture failed after {cause}"));
         request.fail(DictationError::Microphone);
-        if let Some(ref ended) = self.capture_ended {
+        let ended = self.capture_ended.clone();
+        self.discard_current();
+        if let Some(ended) = ended {
             ended(false);
         }
     }
@@ -282,22 +287,27 @@ impl WorkerInner {
     }
 
     fn stop_active(&mut self, request: &DictationCaptureRequest) -> Result<PathBuf, DictationError> {
+        let is_current = self.current.as_ref().is_some_and(|c| c.id == request.id);
         if let Some(err) = request.failure() {
+            if is_current {
+                self.discard_current();
+            }
             return Err(err);
         }
-        let is_current = self.current.as_ref().is_some_and(|c| c.id == request.id);
         let Some(capture) = (if is_current { self.capture.clone() } else { None }) else {
             return Err(DictationError::Microphone);
         };
         let running = self.engine.as_ref().is_some_and(|e| e.is_running());
         if (!running && !self.stopped_for_release) || self.is_stale() {
             request.fail(DictationError::Microphone);
-            self.stop_capture(true);
+            self.discard_current();
             return Err(DictationError::Microphone);
         }
         self.stop_capture(true);
-        capture.finish()?;
         self.capture = None;
+        self.current = None;
+        self.capture_ended = None;
+        capture.finish()?;
         Ok(request.url.clone())
     }
 

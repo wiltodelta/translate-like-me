@@ -1,6 +1,7 @@
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde_json::json;
@@ -17,13 +18,29 @@ use tlm_platform::{
 };
 use uuid::Uuid;
 
-use crate::async_ffi::{TlmCompletionFn, finish_task_and_reply, register_task};
+use crate::async_ffi::{TlmCompletionFn, finish_task_and_reply, register_task, spawn_guarded_reply};
 
+pub type TlmReleaseCtxFn = Option<extern "C" fn(usize)>;
 pub type TlmCaptureEndedFn = Option<extern "C" fn(usize, bool)>;
 pub type TlmBridgeStateFn = Option<extern "C" fn(usize, bool, bool, *const c_char)>;
 pub type TlmBridgeOptionFn = Option<extern "C" fn(usize, i32)>;
 pub type TlmBridgeClientCountFn = Option<extern "C" fn(usize, usize)>;
 pub type TlmHotkeyEventFn = Option<extern "C" fn(usize, i32, *const c_char)>;
+
+struct CallbackCtxGuard {
+    ctx: usize,
+    release: TlmReleaseCtxFn,
+}
+
+impl Drop for CallbackCtxGuard {
+    fn drop(&mut self) {
+        if self.ctx != 0
+            && let Some(rel) = self.release
+        {
+            rel(self.ctx);
+        }
+    }
+}
 
 pub(crate) fn dup_c_string(s: &str) -> *mut c_char {
     CString::new(s)
@@ -119,10 +136,9 @@ pub(crate) fn selection_finish_async_impl(
     }
     let mut boxed = unsafe { Box::from_raw(session_ptr.cast::<SelectionSessionBox>()) };
     let replacement = opt_cstr(replacement_ptr);
-    spawn_thread(move || {
+    spawn_guarded_reply(task_id, ctx, done_cb, move || {
         let Some(prepared) = boxed.prepared.take() else {
-            finish_task_and_reply(task_id, ctx, done_cb, Ok(json!({ "delivered": false })));
-            return;
+            return Ok(json!({ "delivered": false }));
         };
         let res = if let Some(rep) = replacement {
             match prepared.deliver(&rep, std::thread::sleep, Some(&cancel)) {
@@ -134,7 +150,7 @@ pub(crate) fn selection_finish_async_impl(
             Ok(json!({ "delivered": false }))
         };
         prepared.access.activity.stop_monitoring();
-        finish_task_and_reply(task_id, ctx, done_cb, res);
+        res
     });
     task_id
 }
@@ -166,7 +182,12 @@ pub(crate) fn capture_worker_start_impl(
     worker_ptr: *mut c_void,
     ctx: usize,
     ended_cb: TlmCaptureEndedFn,
+    release_cb: TlmReleaseCtxFn,
 ) -> *mut c_void {
+    let guard = Arc::new(CallbackCtxGuard {
+        ctx,
+        release: release_cb,
+    });
     if worker_ptr.is_null() {
         return std::ptr::null_mut();
     }
@@ -177,7 +198,7 @@ pub(crate) fn capture_worker_start_impl(
         req_for_worker,
         Arc::new(move |ok| {
             if let Some(cb) = ended_cb {
-                cb(ctx, ok);
+                cb(guard.ctx, ok);
             }
         }),
     );
@@ -218,12 +239,9 @@ pub(crate) fn capture_worker_stop_async_impl(
     }
     let worker = Arc::clone(unsafe { &*(worker_ptr.cast::<Arc<DictationCaptureWorker>>()) });
     let req = Arc::clone(unsafe { &*(req_ptr.cast::<Arc<DictationCaptureRequest>>()) });
-    spawn_thread(move || {
-        let res = match worker.stop(req) {
-            Ok(path) => Ok(json!({ "path": path.to_string_lossy() })),
-            Err(err) => Ok(json!({ "dictationError": err })),
-        };
-        finish_task_and_reply(task_id, ctx, done_cb, res);
+    spawn_guarded_reply(task_id, ctx, done_cb, move || match worker.stop(req) {
+        Ok(path) => Ok(json!({ "path": path.to_string_lossy() })),
+        Err(err) => Ok(json!({ "dictationError": err })),
     });
 }
 
@@ -243,7 +261,14 @@ pub(crate) fn bridge_client_create_impl(
     ctx: usize,
     state_cb: TlmBridgeStateFn,
     opt_cb: TlmBridgeOptionFn,
+    release_cb: TlmReleaseCtxFn,
 ) -> *mut c_void {
+    let guard = Arc::new(CallbackCtxGuard {
+        ctx,
+        release: release_cb,
+    });
+    let state_guard = Arc::clone(&guard);
+    let opt_guard = guard;
     let (path, policy) = bridge_endpoint(socket_ptr, same_user_only);
     let ctrl = Arc::new(BridgeClientController::new(
         path,
@@ -253,7 +278,7 @@ pub(crate) fn bridge_client_create_impl(
             if let Some(cb) = state_cb {
                 let cver = version.and_then(|v| CString::new(v).ok());
                 cb(
-                    ctx,
+                    state_guard.ctx,
                     connected,
                     trusted,
                     cver.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
@@ -267,7 +292,7 @@ pub(crate) fn bridge_client_create_impl(
                     OptionAction::Release => 1,
                     OptionAction::Cancel => 2,
                 };
-                cb(ctx, code);
+                cb(opt_guard.ctx, code);
             }
         }),
     ));
@@ -307,7 +332,7 @@ pub(crate) fn bridge_client_finish_selection_async_impl(
     ctx: usize,
     done_cb: TlmCompletionFn,
 ) -> u64 {
-    let (task_id, _) = register_task();
+    let (task_id, cancel) = register_task();
     let Some(id_str) = opt_cstr(id_ptr) else {
         finish_task_and_reply(task_id, ctx, done_cb, Ok(json!({ "delivered": false })));
         return task_id;
@@ -327,12 +352,17 @@ pub(crate) fn bridge_client_finish_selection_async_impl(
     } else {
         Duration::from_secs(1)
     };
-    spawn_thread(move || {
-        let delivered = matches!(
-            ctrl.call(&BridgeRequest::FinishSelection { id, replacement }, timeout),
-            Some(BridgeResponse::Delivered { delivered: true })
+    spawn_guarded_reply(task_id, ctx, done_cb, move || {
+        let resp = ctrl.call_cancellable(
+            &BridgeRequest::FinishSelection { id, replacement },
+            timeout,
+            Some(&cancel),
         );
-        finish_task_and_reply(task_id, ctx, done_cb, Ok(json!({ "delivered": delivered })));
+        if cancel.load(Ordering::Acquire) {
+            return Ok(json!({ "cancelled": true }));
+        }
+        let delivered = matches!(resp, Some(BridgeResponse::Delivered { delivered: true }));
+        Ok(json!({ "delivered": delivered }))
     });
     task_id
 }
@@ -375,13 +405,12 @@ pub(crate) fn bridge_client_deliver_dictation_async_impl(
     let langs: Vec<String> = opt_cstr(langs_ptr)
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
-    spawn_thread(move || {
+    spawn_guarded_reply(task_id, ctx, done_cb, move || {
         let vocab = DictationVocabulary::cached(&vocab_raw);
-        let res = match ctrl.deliver_dictation(&text, &vocab, &langs, Some(&cancel)) {
+        match ctrl.deliver_dictation(&text, &vocab, &langs, Some(&cancel)) {
             Ok(delivered) => Ok(json!({ "delivered": delivered })),
             Err(_) => Ok(json!({ "cancelled": true })),
-        };
-        finish_task_and_reply(task_id, ctx, done_cb, res);
+        }
     });
     task_id
 }
@@ -391,7 +420,12 @@ pub(crate) fn bridge_server_start_impl(
     same_user_only: bool,
     ctx: usize,
     count_cb: TlmBridgeClientCountFn,
+    release_cb: TlmReleaseCtxFn,
 ) -> *mut c_void {
+    let guard = Arc::new(CallbackCtxGuard {
+        ctx,
+        release: release_cb,
+    });
     let (path, policy) = bridge_endpoint(socket_ptr, same_user_only);
     let coord = Arc::new(BridgeHostCoordinator::new(BridgeHostDependencies::live()));
     let Ok(running) = RunningBridgeServer::start(
@@ -400,7 +434,7 @@ pub(crate) fn bridge_server_start_impl(
         coord,
         Arc::new(move |count| {
             if let Some(cb) = count_cb {
-                cb(ctx, count);
+                cb(guard.ctx, count);
             }
         }),
     ) else {

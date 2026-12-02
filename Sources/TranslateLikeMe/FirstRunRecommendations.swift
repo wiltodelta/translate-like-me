@@ -11,11 +11,13 @@ enum FirstRunRecommendations {
         suggestions: [String]? = nil,
         physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory
     ) {
-        var params = Settings.defaultsParams(for: defaults)
-        params["defaultPresetName"] = String(localized: "Improve Text")
-        params["physicalMemory"] = physicalMemory
-        if let suggestions { params["suggestions"] = suggestions }
-        try? FFIBridge.callVoid("settings.firstRunApply", params)
+        Settings.withDefaultsParams(for: defaults) { base in
+            var params = base
+            params["defaultPresetName"] = String(localized: "Improve Text")
+            params["physicalMemory"] = physicalMemory
+            if let suggestions { params["suggestions"] = suggestions }
+            try? FFIBridge.callVoid("settings.firstRunApply", params)
+        }
     }
 
     static func checksComplete(_ health: [Provider: EngineHealth]) -> Bool {

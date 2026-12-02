@@ -330,7 +330,10 @@ char *tlm_ax_query_focused_context_json(int32_t pid, double budget_secs, bool in
                     }
                 }
             }
-            if (knownCount >= 0 && knownCount <= 32768 && (!out[@"rangedBefore"] || !out[@"rangedAfter"])) {
+            NSString *rb = out[@"rangedBefore"];
+            NSString *ra = out[@"rangedAfter"];
+            bool needBoundedValue = (!rb || !ra) || (rb.length == 0 && ra.length == 0 && knownCount != 0);
+            if (needBoundedValue && knownCount <= 32768) {
                 CFTypeRef rawVal = NULL;
                 if (tlm_ax_copy_attr(verified, kAXValueAttribute, deadline, &rawVal) == kAXErrorSuccess && rawVal) {
                     if (CFGetTypeID(rawVal) == CFStringGetTypeID()) {

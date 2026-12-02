@@ -76,6 +76,12 @@ preparation, preview, approval and live verification.
   not JSON arrays, and tear down cancelled selection sessions via synchronous
   abort entry points (`tlm_selection_abort`, `tlm_bridge_client_abort_selection`)
   rather than `FFIBridge` async helpers that re-check task cancellation.
+- Guard `dispatch_sync(dispatch_get_main_queue(), ...)` in `tlm-platform` C shims
+  with `![NSThread isMainThread] && NSApp && [NSApp isRunning]` (HIToolbox TIS
+  aborts off-main in GUI apps, while unconditional `dispatch_sync` deadlocks
+  headless `cargo test`), and pass `ffiReleaseObjectTrampoline` (`TlmReleaseCtxFn`)
+  for Swift callback boxes retained by Rust handles so they drop only after every
+  worker thread exits.
 - Spawn Rust background threads through `tlm_platform::spawn_thread` and child
   processes through `tlm_platform::run_process` (`spawn_with_clean_sigmask`):
   Swift Concurrency and `libdispatch` worker threads mask POSIX signals

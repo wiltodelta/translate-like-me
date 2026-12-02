@@ -41,6 +41,20 @@ impl<'a> HubClient<'a> {
         format!("{base}/{repo_id}/resolve/{rev}/{rel}")
     }
 
+    pub fn incomplete_path(repo_root: &Path, revision: &str, relative_file: &str) -> PathBuf {
+        let cache_base = repo_root.join(".cache/huggingface/download");
+        let rev_tag: String = revision
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .take(12)
+            .collect();
+        if rev_tag.is_empty() {
+            cache_base.join(format!("{relative_file}.incomplete"))
+        } else {
+            cache_base.join(format!("{relative_file}.{rev_tag}.incomplete"))
+        }
+    }
+
     pub fn download_file(
         &self,
         repo_root: &Path,
@@ -56,7 +70,7 @@ impl<'a> HubClient<'a> {
         let dest = repo_root.join(relative_file);
         let cache_base = repo_root.join(".cache/huggingface/download");
         let meta_path = cache_base.join(format!("{relative_file}.metadata"));
-        let incomplete_path = cache_base.join(format!("{relative_file}.incomplete"));
+        let incomplete_path = Self::incomplete_path(repo_root, revision, relative_file);
 
         // Fast skip if file + valid metadata for this revision already exist.
         if let Ok(meta) = std::fs::metadata(&dest)

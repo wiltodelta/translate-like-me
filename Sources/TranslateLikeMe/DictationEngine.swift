@@ -296,7 +296,9 @@ actor DictationEngine: DictationRecognizing {
             ["model": model.rawValue, "base": base.path, "download": download, "component": "models"],
             progress: progress
         )
-        if let err = reply.dictationError { throw DictationError.fromRustCode(err) }
+        if let err = reply.dictationError {
+            throw DictationError.fromRustCode(err, detail: reply.dictationErrorDetail)
+        }
         guard let root = reply.root else { throw DictationError.notReady }
         return URL(fileURLWithPath: root, isDirectory: false)
     }
@@ -311,7 +313,9 @@ actor DictationEngine: DictationRecognizing {
             ["model": DictationModel.turbo.rawValue, "base": base.path, "download": download, "component": "detector"],
             progress: progress
         )
-        if let err = reply.dictationError { throw DictationError.fromRustCode(err) }
+        if let err = reply.dictationError {
+            throw DictationError.fromRustCode(err, detail: reply.dictationErrorDetail)
+        }
         guard let det = reply.detector else { throw DictationError.notReady }
         return URL(fileURLWithPath: det, isDirectory: false)
     }
@@ -345,6 +349,7 @@ actor DictationEngine: DictationRecognizing {
 
 enum DictationError: LocalizedError, Equatable {
     case notReady, microphone, insufficientStorage, recognitionLimit
+    case downloadFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -356,6 +361,8 @@ enum DictationError: LocalizedError, Equatable {
             String(localized: "The microphone couldn't start. Check your system input device, then try again.")
         case .insufficientStorage:
             String(localized: "Free at least 8 GB of disk space, then prepare dictation again in Settings.")
+        case .downloadFailed(let detail):
+            detail
         }
     }
 
@@ -369,12 +376,18 @@ enum DictationError: LocalizedError, Equatable {
         }
     }
 
-    static func fromRustCode(_ code: String) -> Error {
+    static func fromRustCode(_ code: String, detail: String? = nil) -> Error {
         switch code {
         case "microphone": DictationError.microphone
         case "insufficientStorage": DictationError.insufficientStorage
         case "recognitionLimit": DictationError.recognitionLimit
         case "cancelled": CancellationError()
+        case "downloadFailed":
+            if let detail, !detail.isEmpty {
+                DictationError.downloadFailed(detail)
+            } else {
+                DictationError.notReady
+            }
         default: DictationError.notReady
         }
     }

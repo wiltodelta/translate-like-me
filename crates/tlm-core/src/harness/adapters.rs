@@ -255,7 +255,7 @@ impl CliEngines {
         resolution_override: Option<HarnessResolution>,
         cancel: Option<&AtomicBool>,
     ) -> Result<String, TranslatorError> {
-        let binary = Translator::resolve_binary(provider.cli_binary_name())?;
+        let binary = Translator::resolve_binary_cancellable(provider.cli_binary_name(), cancel)?;
         let resolution = resolution_override.unwrap_or_else(|| HarnessResolution::current(provider, store));
         Logger::new("cli").info(&format!(
             "CLI {}, model source {}, effort source {}",

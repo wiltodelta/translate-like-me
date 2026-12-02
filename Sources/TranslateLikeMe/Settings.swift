@@ -101,16 +101,30 @@ enum Settings {
 
     private static var editionTag: String { AppEdition.current.rawValue }
 
-    static func defaultsParams(for store: UserDefaults) -> [String: Any] {
-        guard store !== UserDefaults.standard else { return [:] }
-        return ["defaultsPtr": UInt64(UInt(bitPattern: Unmanaged.passUnretained(store).toOpaque()))]
+    static func withDefaultsPtr<R>(for store: UserDefaults, _ body: (UInt64?) -> R) -> R {
+        withExtendedLifetime(store) {
+            let ptr: UInt64? = store === UserDefaults.standard
+                ? nil
+                : UInt64(UInt(bitPattern: Unmanaged.passUnretained(store).toOpaque()))
+            return body(ptr)
+        }
+    }
+
+    static func withDefaultsParams<R>(for store: UserDefaults, _ body: ([String: Any]) -> R) -> R {
+        withDefaultsPtr(for: store) { ptr in
+            var params: [String: Any] = [:]
+            if let ptr { params["defaultsPtr"] = ptr }
+            return body(params)
+        }
     }
 
     private static func get<T: Decodable>(_ field: String, store: UserDefaults = .standard) -> T? {
-        var params = defaultsParams(for: store)
-        params["field"] = field
-        params["edition"] = editionTag
-        return try? FFIBridge.callDict("settings.get", params)
+        withDefaultsParams(for: store) { base in
+            var params = base
+            params["field"] = field
+            params["edition"] = editionTag
+            return try? FFIBridge.callDict("settings.get", params)
+        }
     }
 
     private struct SetPayload<V: Encodable>: Encodable {
@@ -128,11 +142,10 @@ enum Settings {
         provider: Provider? = nil,
         store: UserDefaults = .standard
     ) {
-        let ptr: UInt64? = store === UserDefaults.standard
-            ? nil
-            : UInt64(UInt(bitPattern: Unmanaged.passUnretained(store).toOpaque()))
-        let payload = SetPayload(field: field, value: value, provider: provider?.rawValue, defaultsPtr: ptr)
-        _ = try? FFIBridge.call("settings.set", params: payload) as SetAck
+        withDefaultsPtr(for: store) { ptr in
+            let payload = SetPayload(field: field, value: value, provider: provider?.rawValue, defaultsPtr: ptr)
+            _ = try? FFIBridge.call("settings.set", params: payload) as SetAck
+        }
     }
 
     @MainActor
@@ -231,7 +244,9 @@ enum Settings {
     }
 
     static func moveStyleIntoPairs(in store: UserDefaults = .standard) {
-        try? FFIBridge.callVoid("settings.moveStyleIntoPairs", defaultsParams(for: store))
+        withDefaultsParams(for: store) { params in
+            try? FFIBridge.callVoid("settings.moveStyleIntoPairs", params)
+        }
     }
 
     static func legacyPair(in store: UserDefaults = .standard) -> LanguagePair? {
@@ -255,9 +270,11 @@ enum Settings {
         from store: UserDefaults = .standard,
         service: String = Bundle.main.bundleIdentifier ?? "com.wiltodelta.translatelikeme"
     ) {
-        var params = defaultsParams(for: store)
-        params["service"] = service
-        try? FFIBridge.callVoid("settings.removeApiKeys", params)
+        withDefaultsParams(for: store) { base in
+            var params = base
+            params["service"] = service
+            try? FFIBridge.callVoid("settings.removeApiKeys", params)
+        }
     }
 
     static func harnessPick(for provider: Provider) -> HarnessChoice {

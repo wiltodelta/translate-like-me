@@ -9,6 +9,15 @@ private final class BridgeClientCallbackBox: @unchecked Sendable {
     init(_ owner: BridgeClient) { self.owner = owner }
 }
 
+private final class BridgeClientHandleBox: @unchecked Sendable {
+    let ptr: UnsafeMutableRawPointer
+    init(_ ptr: UnsafeMutableRawPointer) { self.ptr = ptr }
+    deinit {
+        tlm_bridge_client_stop(ptr)
+        tlm_bridge_client_free(ptr)
+    }
+}
+
 private let bridgeClientStateTrampoline: TlmBridgeStateFn = { rawCtx, connected, trusted, rawVer in
     guard rawCtx != 0 else { return }
     let box = Unmanaged<BridgeClientCallbackBox>.fromOpaque(UnsafeMutableRawPointer(bitPattern: rawCtx)!)
@@ -62,13 +71,14 @@ final class BridgeClient {
 
     var canInsertDirectly: Bool { isAccessibilityTrusted }
 
-    @ObservationIgnored private(set) var rawHandle: UnsafeMutableRawPointer?
-    @ObservationIgnored private var callbackBox: Unmanaged<BridgeClientCallbackBox>?
+    @ObservationIgnored private var handleBox: BridgeClientHandleBox?
     @ObservationIgnored private let explicitSocketURL: URL?
     @ObservationIgnored private let sameUserOnly: Bool
     @ObservationIgnored private let readClipboardText: @MainActor () -> String?
     @ObservationIgnored var onAvailabilityChanged: (@MainActor () -> Void)?
     @ObservationIgnored var onOptionAction: (@MainActor (OptionKeyGesture.Action) -> Void)?
+
+    var rawHandle: UnsafeMutableRawPointer? { handleBox?.ptr }
 
     init(
         socketURL: URL? = nil,
@@ -88,20 +98,18 @@ final class BridgeClient {
     }
 
     func ensureHandle() -> UnsafeMutableRawPointer? {
-        if let rawHandle { return rawHandle }
+        if let ptr = handleBox?.ptr { return ptr }
         let url = explicitSocketURL ?? BridgeConfig.defaultSocketURL()
         let retained = Unmanaged.passRetained(BridgeClientCallbackBox(self))
         let ctx = UInt(bitPattern: retained.toOpaque())
         let ptr = url.path.withCString { cPath in
-            tlm_bridge_client_create(cPath, sameUserOnly, ctx,
-                                     bridgeClientStateTrampoline, bridgeClientOptionTrampoline)
+            tlm_bridge_client_create(
+                cPath, sameUserOnly, ctx,
+                bridgeClientStateTrampoline, bridgeClientOptionTrampoline, ffiReleaseObjectTrampoline
+            )
         }
-        guard let ptr else {
-            retained.release()
-            return nil
-        }
-        callbackBox = retained
-        rawHandle = ptr
+        guard let ptr else { return nil }
+        handleBox = BridgeClientHandleBox(ptr)
         return ptr
     }
 
@@ -215,6 +223,7 @@ final class BridgeClient {
                     }
                 }
             }
+            if reply["cancelled"] as? Bool == true { throw CancellationError() }
             return (reply["delivered"] as? Bool == true) ? .pasted : .result(result)
         } catch {
             let handle = UnsafeMutableRawPointer(bitPattern: addr)

@@ -15,6 +15,7 @@ unsafe extern "C" {
     fn tlm_keyboard_languages_json() -> *mut c_char;
     fn tlm_key_code_typing(scalar: u32, fallback: u16) -> u16;
     fn tlm_ascii_latin_lowercased(text: *const c_char) -> *mut c_char;
+    fn tlm_strings_case_insensitive_equal(a: *const c_char, b: *const c_char) -> bool;
     fn tlm_nl_dominant_language(text: *const c_char, hints_json: *const c_char) -> *mut c_char;
     fn tlm_nl_leading_lexical_tag(text: *const c_char, lang_code: *const c_char) -> *mut c_char;
     fn tlm_anchored_match_utf8_len(
@@ -166,6 +167,17 @@ pub fn ascii_latin_lowercased(text: &str) -> String {
         return out;
     }
     text.to_lowercase()
+}
+
+pub fn strings_case_insensitive_equal(a: &str, b: &str) -> bool {
+    if a.is_ascii() && b.is_ascii() {
+        return a.eq_ignore_ascii_case(b);
+    }
+    #[cfg(target_os = "macos")]
+    if let (Some(ca), Some(cb)) = (to_cstring(a), to_cstring(b)) {
+        return unsafe { tlm_strings_case_insensitive_equal(ca.as_ptr(), cb.as_ptr()) };
+    }
+    a.to_lowercase() == b.to_lowercase()
 }
 
 pub fn nl_dominant_language(text: &str, configured_codes: &[String]) -> Option<String> {

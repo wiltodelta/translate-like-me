@@ -3,9 +3,6 @@ import Observation
 
 struct RustHealthDTO: Decodable, Sendable {
     let kind: String
-    let message: String?
-    let model: LocalModel?
-    let error: RustTranslatorErrorDTO?
 }
 
 enum EngineHealth: Equatable {
@@ -36,31 +33,12 @@ enum EngineHealth: Equatable {
 
     init(dto: RustHealthDTO) {
         switch dto.kind {
-        case "checking":
-            self = .checking
         case "working":
             self = .working
-        case "notInstalled":
-            self = .notInstalled
-        case "notSignedIn":
-            self = .notSignedIn
-        case "limitReached":
-            self = .limitReached(dto.message ?? "")
-        case "incorrectTranslation":
+        default:
             self = .failed(String(localized: """
                 The engine responded, but the test translation was incorrect. Choose another model and try again.
                 """))
-        case "insufficientMemory":
-            let model = dto.model ?? .gemma4Model12B
-            self = .failed(LocalModelError.insufficientMemory(model).localizedDescription)
-        case "translatorFailure":
-            if let errDTO = dto.error {
-                self.init(TranslatorError.decode(from: errDTO))
-            } else {
-                self = .failed("")
-            }
-        default:
-            self = .failed(dto.message ?? "")
         }
     }
 }
@@ -69,28 +47,7 @@ enum EngineProbe {
     static let sample = "Hello"
     static let samplePair = LanguagePair(first: "en", second: "es", shortcut: nil)
 
-    private struct ProbeReply: Decodable, Sendable {
-        let health: RustHealthDTO
-        let recordedModels: Bool
-    }
-
     static func run(_ provider: Provider) async -> EngineHealth {
-        if provider.usesCLI {
-            do {
-                let reply: ProbeReply = try await FFIBridge.callAsyncDict(
-                    "engine.probeCli",
-                    ["provider": provider.rawValue]
-                )
-                if reply.recordedModels {
-                    await MainActor.run {
-                        NotificationCenter.default.post(name: .harnessModelsChanged, object: provider)
-                    }
-                }
-                return EngineHealth(dto: reply.health)
-            } catch {
-                return .failed(error.localizedDescription)
-            }
-        }
         let readiness = await EngineStatus.check(provider: provider)
         if let health = EngineHealth(readiness) { return health }
         let health: EngineHealth
@@ -100,7 +57,9 @@ enum EngineProbe {
         } catch {
             health = EngineHealth(error)
         }
-        await LocalEngine.shared.releaseIfIdle(reason: "check")
+        if !provider.usesCLI {
+            await LocalEngine.shared.releaseIfIdle(reason: "check")
+        }
         return health
     }
 

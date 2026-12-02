@@ -95,7 +95,7 @@ extern "C" fn auhal_render_trampoline(
     } else {
         None
     };
-    let mut stack_slices: [&[f32]; 16] = [&[]; 16];
+    let mut stack_slices: [&[f32]; 64] = [&[]; 64];
     let ch_usize = (channels as usize).min(stack_slices.len());
     for (idx, slot) in stack_slices.iter_mut().enumerate().take(ch_usize) {
         let ptr = unsafe { *channel_ptrs.add(idx) };

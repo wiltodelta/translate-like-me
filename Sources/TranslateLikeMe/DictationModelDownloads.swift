@@ -73,6 +73,7 @@ struct DictationPreparedPaths: Decodable, Sendable {
     let tokenizer: String?
     let detector: String?
     let dictationError: String?
+    let dictationErrorDetail: String?
 }
 
 struct DictationModelFiles: Sendable {
@@ -123,7 +124,7 @@ struct DictationModelFiles: Sendable {
             progress: progress
         )
         if let err = reply.dictationError {
-            throw DictationError.fromRustCode(err)
+            throw DictationError.fromRustCode(err, detail: reply.dictationErrorDetail)
         }
         guard let rootPath = reply.root, let detPath = reply.detector else {
             throw DictationError.notReady

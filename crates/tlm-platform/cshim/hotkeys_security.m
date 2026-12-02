@@ -2,6 +2,7 @@
 #import <Carbon/Carbon.h>
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -72,30 +73,63 @@ typedef void (*TlmOptionEventFn)(
     uint64_t modifier_flags,
     uint64_t momentum_phase
 );
+typedef void (*TlmReleaseCtxFn)(uintptr_t ctx);
 
-@interface TlmOptionMonitorState : NSObject
+@interface TlmOptionMonitorState : NSObject {
+@public
+    _Atomic bool stopped;
+    uintptr_t ctx;
+    TlmReleaseCtxFn releaseCtx;
+}
 @property (nonatomic, strong) id globalMonitor;
 @property (nonatomic, strong) id localMonitor;
 @end
 @implementation TlmOptionMonitorState
+- (void)releaseContextIfNeeded {
+    if (self->releaseCtx && self->ctx) {
+        TlmReleaseCtxFn rel = self->releaseCtx;
+        uintptr_t c = self->ctx;
+        self->releaseCtx = NULL;
+        self->ctx = 0;
+        rel(c);
+    }
+}
+- (void)dealloc {
+    [self releaseContextIfNeeded];
+}
 @end
 
 uint64_t tlm_current_modifier_flags(void) {
     return (uint64_t)[NSEvent modifierFlags];
 }
 
-void *tlm_option_monitor_start(uintptr_t ctx, TlmOptionEventFn cb, bool *out_has_global, int32_t *out_count) {
-    __block TlmOptionMonitorState *st = nil;
+void *tlm_option_monitor_start(
+    uintptr_t ctx,
+    TlmOptionEventFn cb,
+    TlmReleaseCtxFn release_ctx,
+    bool *out_has_global,
+    int32_t *out_count
+) {
+    TlmOptionMonitorState *st = [[TlmOptionMonitorState alloc] init];
+    atomic_init(&st->stopped, false);
+    st->ctx = ctx;
+    st->releaseCtx = release_ctx;
+
     __block bool hasGlobal = false;
     __block int32_t count = 0;
     void (^setup)(void) = ^{
-        st = [[TlmOptionMonitorState alloc] init];
+        if (atomic_load(&st->stopped)) {
+            return;
+        }
         NSEventMask mask = NSEventMaskFlagsChanged | NSEventMaskKeyDown | NSEventMaskKeyUp |
                            NSEventMaskScrollWheel | NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown |
                            NSEventMaskOtherMouseDown | NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp |
                            NSEventMaskOtherMouseUp | NSEventMaskLeftMouseDragged | NSEventMaskRightMouseDragged |
                            NSEventMaskOtherMouseDragged;
         void (^observe)(NSEvent *) = ^(NSEvent *ev) {
+            if (atomic_load(&st->stopped)) {
+                return;
+            }
             uint32_t type = (uint32_t)ev.type;
             uint16_t code = (ev.type == NSEventTypeFlagsChanged) ? ev.keyCode : 0;
             uint64_t flags = (uint64_t)ev.modifierFlags;
@@ -112,25 +146,27 @@ void *tlm_option_monitor_start(uintptr_t ctx, TlmOptionEventFn cb, bool *out_has
     };
     if ([NSThread isMainThread]) {
         setup();
-    } else {
-        dispatch_sync(dispatch_get_main_queue(), setup);
+    } else if (NSApp && [NSApp isRunning]) {
+        dispatch_async(dispatch_get_main_queue(), setup);
     }
     if (out_has_global) *out_has_global = hasGlobal;
     if (out_count) *out_count = count;
-    return st ? (__bridge_retained void *)st : NULL;
+    return (__bridge_retained void *)st;
 }
 
 void tlm_option_monitor_stop(void *ptr) {
     if (!ptr) return;
     TlmOptionMonitorState *st = (__bridge_transfer TlmOptionMonitorState *)ptr;
+    atomic_store(&st->stopped, true);
     void (^teardown)(void) = ^{
         if (st.globalMonitor) { [NSEvent removeMonitor:st.globalMonitor]; st.globalMonitor = nil; }
         if (st.localMonitor) { [NSEvent removeMonitor:st.localMonitor]; st.localMonitor = nil; }
+        [st releaseContextIfNeeded];
     };
-    if ([NSThread isMainThread]) {
+    if ([NSThread isMainThread] || !(NSApp && [NSApp isRunning])) {
         teardown();
     } else {
-        dispatch_sync(dispatch_get_main_queue(), teardown);
+        dispatch_async(dispatch_get_main_queue(), teardown);
     }
 }
 
@@ -212,28 +248,63 @@ bool tlm_verify_socket_peer(
 // --- NSWorkspace Bridge App Launch Observer ---
 typedef void (*TlmBridgeLaunchFn)(uintptr_t ctx);
 
-void *tlm_bridge_launch_observer_start(uintptr_t ctx, TlmBridgeLaunchFn cb) {
+@interface TlmBridgeLaunchObserver : NSObject {
+@public
+    _Atomic bool stopped;
+    uintptr_t ctx;
+    TlmReleaseCtxFn releaseCtx;
+}
+@property (nonatomic, strong) id token;
+@end
+
+@implementation TlmBridgeLaunchObserver
+- (void)dealloc {
+    if (self->releaseCtx && self->ctx) {
+        self->releaseCtx(self->ctx);
+    }
+}
+@end
+
+void *tlm_bridge_launch_observer_start(
+    uintptr_t ctx,
+    TlmBridgeLaunchFn cb,
+    TlmReleaseCtxFn release_ctx
+) {
     @autoreleasepool {
+        TlmBridgeLaunchObserver *holder = [[TlmBridgeLaunchObserver alloc] init];
+        atomic_init(&holder->stopped, false);
+        holder->ctx = ctx;
+        holder->releaseCtx = release_ctx;
         NSNotificationCenter *nc = [[NSWorkspace sharedWorkspace] notificationCenter];
+        __weak TlmBridgeLaunchObserver *weakHolder = holder;
         id obs = [nc addObserverForName:NSWorkspaceDidLaunchApplicationNotification
                                  object:nil
                                   queue:nil
                              usingBlock:^(NSNotification *note) {
+            TlmBridgeLaunchObserver *strongHolder = weakHolder;
+            if (!strongHolder || atomic_load(&strongHolder->stopped)) {
+                return;
+            }
             NSRunningApplication *app = note.userInfo[NSWorkspaceApplicationKey];
             NSString *bid = [app bundleIdentifier];
             if ([bid isEqualToString:@"com.wiltodelta.translatelikeme.bridge"] ||
                 [bid isEqualToString:@"com.wiltodelta.translatelikeme.bridge.dev"]) {
-                if (cb) cb(ctx);
+                if (cb) cb(strongHolder->ctx);
             }
         }];
-        return obs ? (__bridge_retained void *)obs : NULL;
+        holder.token = obs;
+        return (__bridge_retained void *)holder;
     }
 }
 
 void tlm_bridge_launch_observer_stop(void *ptr) {
     if (!ptr) return;
     @autoreleasepool {
-        id obs = (__bridge_transfer id)ptr;
-        [[[NSWorkspace sharedWorkspace] notificationCenter] removeObserver:obs];
+        TlmBridgeLaunchObserver *holder = (__bridge_transfer TlmBridgeLaunchObserver *)ptr;
+        atomic_store(&holder->stopped, true);
+        if (holder.token) {
+            [[[NSWorkspace sharedWorkspace] notificationCenter] removeObserver:holder.token];
+            holder.token = nil;
+        }
     }
 }

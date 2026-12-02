@@ -20,6 +20,7 @@ pub use async_ffi::{TlmCompletionFn, TlmProgressFn};
 pub use audio_ffi::TlmQwenStepFn;
 pub use handles_ffi::{
     TlmBridgeClientCountFn, TlmBridgeOptionFn, TlmBridgeStateFn, TlmCaptureEndedFn, TlmHotkeyEventFn,
+    TlmReleaseCtxFn,
 };
 
 #[unsafe(no_mangle)]
@@ -253,8 +254,9 @@ pub unsafe extern "C" fn tlm_capture_worker_start(
     worker_ptr: *mut c_void,
     ctx: usize,
     ended_cb: TlmCaptureEndedFn,
+    release_cb: TlmReleaseCtxFn,
 ) -> *mut c_void {
-    handles_ffi::capture_worker_start_impl(worker_ptr, ctx, ended_cb)
+    handles_ffi::capture_worker_start_impl(worker_ptr, ctx, ended_cb, release_cb)
 }
 
 #[unsafe(no_mangle)]
@@ -316,8 +318,9 @@ pub unsafe extern "C" fn tlm_bridge_client_create(
     ctx: usize,
     state_cb: TlmBridgeStateFn,
     opt_cb: TlmBridgeOptionFn,
+    release_cb: TlmReleaseCtxFn,
 ) -> *mut c_void {
-    handles_ffi::bridge_client_create_impl(socket_path, same_user_only, ctx, state_cb, opt_cb)
+    handles_ffi::bridge_client_create_impl(socket_path, same_user_only, ctx, state_cb, opt_cb, release_cb)
 }
 
 #[unsafe(no_mangle)]
@@ -426,8 +429,9 @@ pub unsafe extern "C" fn tlm_bridge_server_start(
     same_user_only: bool,
     ctx: usize,
     count_cb: TlmBridgeClientCountFn,
+    release_cb: TlmReleaseCtxFn,
 ) -> *mut c_void {
-    handles_ffi::bridge_server_start_impl(socket_path, same_user_only, ctx, count_cb)
+    handles_ffi::bridge_server_start_impl(socket_path, same_user_only, ctx, count_cb, release_cb)
 }
 
 #[unsafe(no_mangle)]

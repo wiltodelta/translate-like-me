@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -19,6 +20,7 @@ pub struct ModelSnapshot {
     pub revision: String,
     pub variant: String,
     pub required: Vec<String>,
+    pub expected_sizes: HashMap<String, u64>,
 }
 
 impl ModelSnapshot {
@@ -35,7 +37,13 @@ impl ModelSnapshot {
             revision: revision.into(),
             variant: variant.into(),
             required,
+            expected_sizes: HashMap::new(),
         }
+    }
+
+    pub fn with_expected_sizes(mut self, sizes: HashMap<String, u64>) -> Self {
+        self.expected_sizes = sizes;
+        self
     }
 
     pub fn folder(&self) -> PathBuf {
@@ -219,6 +227,11 @@ impl ModelSnapshot {
         cancel: Option<&AtomicBool>,
     ) -> Result<bool, SnapshotError> {
         if size == 0 {
+            return Ok(false);
+        }
+        if let Some(&expected_size) = self.expected_sizes.get(relative)
+            && size != expected_size
+        {
             return Ok(false);
         }
         let meta_path = self

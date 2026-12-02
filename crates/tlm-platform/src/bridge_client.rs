@@ -4,7 +4,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::bridge_ipc::{
     PeerSecurityPolicy, configure_nosigpipe, read_framed_lines, verify_unix_peer, write_line_all,
@@ -12,10 +12,16 @@ use crate::bridge_ipc::{
 
 #[cfg(target_os = "macos")]
 type TlmBridgeLaunchFn = extern "C" fn(usize);
+#[cfg(target_os = "macos")]
+type TlmBridgeLaunchReleaseFn = extern "C" fn(usize);
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" {
-    fn tlm_bridge_launch_observer_start(ctx: usize, cb: Option<TlmBridgeLaunchFn>) -> *mut std::ffi::c_void;
+    fn tlm_bridge_launch_observer_start(
+        ctx: usize,
+        cb: Option<TlmBridgeLaunchFn>,
+        release_ctx: Option<TlmBridgeLaunchReleaseFn>,
+    ) -> *mut std::ffi::c_void;
     fn tlm_bridge_launch_observer_stop(ptr: *mut std::ffi::c_void);
 }
 
@@ -31,8 +37,6 @@ pub struct UnixBridgeClient<R: Send + 'static = String> {
     wake: Arc<(Mutex<bool>, Condvar)>,
     #[cfg(target_os = "macos")]
     launch_obs: Mutex<usize>,
-    #[cfg(target_os = "macos")]
-    launch_cb: Mutex<usize>,
 }
 
 #[cfg(target_os = "macos")]
@@ -44,6 +48,13 @@ extern "C" fn bridge_launch_trampoline(ctx: usize) {
     let mut flag = wake.0.lock().unwrap();
     *flag = true;
     wake.1.notify_all();
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn bridge_launch_release_trampoline(ctx: usize) {
+    if ctx != 0 {
+        unsafe { drop(Box::from_raw(ctx as *mut Arc<(Mutex<bool>, Condvar)>)) };
+    }
 }
 
 impl<R: Send + 'static> UnixBridgeClient<R> {
@@ -58,8 +69,6 @@ impl<R: Send + 'static> UnixBridgeClient<R> {
             wake: Arc::new((Mutex::new(false), Condvar::new())),
             #[cfg(target_os = "macos")]
             launch_obs: Mutex::new(0),
-            #[cfg(target_os = "macos")]
-            launch_cb: Mutex::new(0),
         })
     }
 
@@ -75,14 +84,21 @@ impl<R: Send + 'static> UnixBridgeClient<R> {
         #[cfg(target_os = "macos")]
         {
             let boxed = Box::into_raw(Box::new(Arc::clone(&self.wake)));
-            let obs =
-                unsafe { tlm_bridge_launch_observer_start(boxed as usize, Some(bridge_launch_trampoline)) };
+            let obs = unsafe {
+                tlm_bridge_launch_observer_start(
+                    boxed as usize,
+                    Some(bridge_launch_trampoline),
+                    Some(bridge_launch_release_trampoline),
+                )
+            };
+            if obs.is_null() {
+                unsafe { drop(Box::from_raw(boxed)) };
+            }
             *self.launch_obs.lock().unwrap() = obs as usize;
-            *self.launch_cb.lock().unwrap() = boxed as usize;
         }
 
         let me = Arc::clone(self);
-        std::thread::spawn(move || {
+        crate::process::spawn_thread(move || {
             while me.running.load(Ordering::Acquire) {
                 if me.writer.lock().unwrap().is_none()
                     && me.socket_path.exists()
@@ -145,6 +161,19 @@ impl<R: Send + 'static> UnixBridgeClient<R> {
     }
 
     pub fn send_request_wait(&self, req_id: u64, wire_json: &str, timeout: Duration) -> Option<R> {
+        self.send_request_wait_cancellable(req_id, wire_json, timeout, None)
+    }
+
+    pub fn send_request_wait_cancellable(
+        &self,
+        req_id: u64,
+        wire_json: &str,
+        timeout: Duration,
+        cancel: Option<&AtomicBool>,
+    ) -> Option<R> {
+        if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+            return None;
+        }
         if self.writer.lock().unwrap().is_none()
             && self.running.load(Ordering::Acquire)
             && self.socket_path.exists()
@@ -172,11 +201,23 @@ impl<R: Send + 'static> UnixBridgeClient<R> {
             self.pending.lock().unwrap().remove(&req_id);
             return None;
         }
-        let guard = slot.0.lock().unwrap();
-        let (mut guard, _) = slot
-            .1
-            .wait_timeout_while(guard, timeout, |opt| opt.is_none())
-            .unwrap();
+        let deadline = Instant::now() + timeout;
+        let mut guard = slot.0.lock().unwrap();
+        while guard.is_none() {
+            if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+                break;
+            }
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            let wait_slice = if cancel.is_some() {
+                remaining.min(Duration::from_millis(25))
+            } else {
+                remaining
+            };
+            let (next_guard, _) = slot.1.wait_timeout(guard, wait_slice).unwrap();
+            guard = next_guard;
+        }
         self.pending.lock().unwrap().remove(&req_id);
         guard.take().flatten()
     }
@@ -190,10 +231,6 @@ impl<R: Send + 'static> UnixBridgeClient<R> {
             let obs = std::mem::replace(&mut *self.launch_obs.lock().unwrap(), 0);
             if obs != 0 {
                 unsafe { tlm_bridge_launch_observer_stop(obs as *mut std::ffi::c_void) };
-            }
-            let cb = std::mem::replace(&mut *self.launch_cb.lock().unwrap(), 0);
-            if cb != 0 {
-                unsafe { drop(Box::from_raw(cb as *mut Arc<(Mutex<bool>, Condvar)>)) };
             }
         }
         if let Some(w) = self.writer.lock().unwrap().take() {

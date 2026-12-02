@@ -1,10 +1,14 @@
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tlm_platform::{Logger, ProcessFailure, ProcessOutput, ProcessRunSpec, home_dir, run_process};
+use tlm_platform::{
+    Logger, ProcessFailure, ProcessOutput, ProcessRunSpec, home_dir, run_process,
+    strings_case_insensitive_equal,
+};
 
 use crate::dictation::vocabulary::{contains_turkic_dot, turkic_lowercase};
 use crate::languages::{LanguagePair, Languages};
@@ -109,7 +113,7 @@ input \"The quarterly report is ready and has been sent to the finance departmen
     pub fn is_echo(result: &str, text: &str) -> bool {
         let lhs = result.trim();
         let rhs = text.trim();
-        if lhs.eq_ignore_ascii_case(rhs) || lhs.to_lowercase() == rhs.to_lowercase() {
+        if strings_case_insensitive_equal(lhs, rhs) {
             return true;
         }
         if contains_turkic_dot(lhs) || contains_turkic_dot(rhs) {
@@ -175,13 +179,20 @@ input \"The quarterly report is ready and has been sent to the finance departmen
     }
 
     pub fn is_executable_file(path: &Path) -> bool {
-        use std::os::unix::fs::PermissionsExt;
-        path.metadata()
-            .map(|m| m.is_file() && (m.permissions().mode() & 0o111 != 0))
-            .unwrap_or(false)
+        tlm_platform::is_executable_file(path)
     }
 
     pub fn resolve_binary(name: &str) -> Result<String, TranslatorError> {
+        Self::resolve_binary_cancellable(name, None)
+    }
+
+    pub fn resolve_binary_cancellable(
+        name: &str,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<String, TranslatorError> {
+        if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+            return Err(TranslatorError::Cancelled);
+        }
         if let Some(cached) = binary_cache().lock().unwrap().get(name).cloned() {
             return Ok(cached);
         }
@@ -201,7 +212,7 @@ input \"The quarterly report is ready and has been sent to the finance departmen
                 return Ok(cand);
             }
         }
-        if let Some(found) = Self::login_shell_which(name) {
+        if let Some(found) = Self::login_shell_which(name, cancel)? {
             binary_cache()
                 .lock()
                 .unwrap()
@@ -213,10 +224,10 @@ input \"The quarterly report is ready and has been sent to the finance departmen
         })
     }
 
-    fn login_shell_which(name: &str) -> Option<String> {
+    fn login_shell_which(name: &str, cancel: Option<&AtomicBool>) -> Result<Option<String>, TranslatorError> {
         let args = vec!["-lc".to_string(), format!("command -v {name}")];
         let env = Self::tool_environment(&HashMap::new());
-        let out = run_process(ProcessRunSpec {
+        let out = match run_process(ProcessRunSpec {
             binary: "/bin/zsh",
             arguments: &args,
             input: None,
@@ -224,15 +235,18 @@ input \"The quarterly report is ready and has been sent to the finance departmen
             directory: None,
             timeout: Duration::from_secs(10),
             output_limit: 256 * 1024,
-            cancel: None,
+            cancel,
             is_answered: None,
-        })
-        .ok()?;
+        }) {
+            Ok(out) => out,
+            Err(ProcessFailure::Cancelled) => return Err(TranslatorError::Cancelled),
+            Err(_) => return Ok(None),
+        };
         let path = out.stdout.trim();
         if !path.is_empty() && Self::is_executable_file(Path::new(path)) {
-            Some(path.to_string())
+            Ok(Some(path.to_string()))
         } else {
-            None
+            Ok(None)
         }
     }
 }

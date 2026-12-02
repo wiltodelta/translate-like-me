@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use tlm_platform::{
     DictationMuting, Logger, OptionAction, PeerSecurityPolicy, UnixBridgeClient, app_bundle_identifier,
     frontmost_app_localized_name, group_container_dir, open_app_by_bundle_id, pasteboard_get_string,
+    spawn_thread,
 };
 use uuid::Uuid;
 
@@ -121,12 +122,18 @@ enum ClientConnState {
     Connected { trusted: bool },
 }
 
+struct ClientState {
+    conn: ClientConnState,
+    version: Option<String>,
+    generation: u64,
+}
+
 pub type BridgeStateChangedFn = Arc<dyn Fn(bool, bool, Option<String>) + Send + Sync>;
 
 pub struct BridgeClientController {
     socket_path: PathBuf,
     policy: PeerSecurityPolicy,
-    state: Arc<Mutex<(ClientConnState, Option<String>)>>,
+    state: Arc<Mutex<ClientState>>,
     client: Mutex<Option<Arc<UnixBridgeClient<BridgeResponse>>>>,
     read_clipboard: Box<dyn Fn() -> Option<String> + Send + Sync>,
     on_state_changed: BridgeStateChangedFn,
@@ -144,7 +151,11 @@ impl BridgeClientController {
         Self {
             socket_path,
             policy,
-            state: Arc::new(Mutex::new((ClientConnState::Disconnected, None))),
+            state: Arc::new(Mutex::new(ClientState {
+                conn: ClientConnState::Disconnected,
+                version: None,
+                generation: 0,
+            })),
             client: Mutex::new(None),
             read_clipboard,
             on_state_changed,
@@ -168,18 +179,18 @@ impl BridgeClientController {
     }
 
     pub fn is_connected(&self) -> bool {
-        matches!(self.state.lock().unwrap().0, ClientConnState::Connected { .. })
+        matches!(self.state.lock().unwrap().conn, ClientConnState::Connected { .. })
     }
 
     pub fn is_accessibility_trusted(&self) -> bool {
         matches!(
-            self.state.lock().unwrap().0,
+            self.state.lock().unwrap().conn,
             ClientConnState::Connected { trusted: true }
         )
     }
 
     pub fn bridge_version(&self) -> Option<String> {
-        self.state.lock().unwrap().1.clone()
+        self.state.lock().unwrap().version.clone()
     }
 
     pub fn start(&self) {
@@ -200,10 +211,15 @@ impl BridgeClientController {
 
         transport.start(
             Arc::new(move || {
+                let generation = {
+                    let mut st = state_conn.lock().unwrap();
+                    st.generation = st.generation.wrapping_add(1);
+                    st.generation
+                };
                 let tc = Arc::clone(&transport_conn);
                 let st = Arc::clone(&state_conn);
                 let cb = Arc::clone(&cb_conn);
-                std::thread::spawn(move || {
+                spawn_thread(move || {
                     let req_id = tc.next_request_id();
                     let wire = BridgeWireFrame::Request {
                         id: req_id,
@@ -217,15 +233,19 @@ impl BridgeClientController {
                         version,
                     }) = tc.send_request_wait(req_id, &wire_json, Duration::from_secs(2))
                     {
-                        let prev =
-                            matches!(st.lock().unwrap().0, ClientConnState::Connected { trusted: true });
-                        *st.lock().unwrap() = (
-                            ClientConnState::Connected {
+                        let changed = {
+                            let mut guard = st.lock().unwrap();
+                            if guard.generation != generation {
+                                return;
+                            }
+                            let prev = matches!(guard.conn, ClientConnState::Connected { trusted: true });
+                            guard.conn = ClientConnState::Connected {
                                 trusted: accessibility_trusted,
-                            },
-                            Some(version.clone()),
-                        );
-                        if prev != accessibility_trusted {
+                            };
+                            guard.version = Some(version.clone());
+                            prev != accessibility_trusted
+                        };
+                        if changed {
                             Logger::new("bridge").notice(&format!(
                                 "Bridge direct insertion availability: {accessibility_trusted}"
                             ));
@@ -235,11 +255,14 @@ impl BridgeClientController {
                 });
             }),
             Arc::new(move || {
-                let prev = matches!(
-                    state_disc.lock().unwrap().0,
-                    ClientConnState::Connected { trusted: true }
-                );
-                *state_disc.lock().unwrap() = (ClientConnState::Disconnected, None);
+                let prev = {
+                    let mut guard = state_disc.lock().unwrap();
+                    guard.generation = guard.generation.wrapping_add(1);
+                    let was_trusted = matches!(guard.conn, ClientConnState::Connected { trusted: true });
+                    guard.conn = ClientConnState::Disconnected;
+                    guard.version = None;
+                    was_trusted
+                };
                 if prev {
                     Logger::new("bridge").notice("Bridge direct insertion availability: false");
                 }
@@ -257,14 +280,18 @@ impl BridgeClientController {
                         BridgePushEvent::StatusChanged {
                             accessibility_trusted,
                         } => {
-                            let ver = {
+                            let connected_ver = {
                                 let mut st = state_evt.lock().unwrap();
-                                if let ClientConnState::Connected { ref mut trusted } = st.0 {
+                                if let ClientConnState::Connected { ref mut trusted } = st.conn {
                                     *trusted = accessibility_trusted;
+                                    Some(st.version.clone())
+                                } else {
+                                    None
                                 }
-                                st.1.clone()
                             };
-                            cb_evt(true, accessibility_trusted, ver);
+                            if let Some(ver) = connected_ver {
+                                cb_evt(true, accessibility_trusted, ver);
+                            }
                         }
                         BridgePushEvent::OptionAction { action } => opt_cb(action),
                     },
@@ -279,10 +306,22 @@ impl BridgeClientController {
         if let Some(c) = self.client.lock().unwrap().take() {
             c.stop();
         }
-        *self.state.lock().unwrap() = (ClientConnState::Disconnected, None);
+        let mut st = self.state.lock().unwrap();
+        st.generation = st.generation.wrapping_add(1);
+        st.conn = ClientConnState::Disconnected;
+        st.version = None;
     }
 
     pub fn call(&self, req: &BridgeRequest, timeout: Duration) -> Option<BridgeResponse> {
+        self.call_cancellable(req, timeout, None)
+    }
+
+    pub fn call_cancellable(
+        &self,
+        req: &BridgeRequest,
+        timeout: Duration,
+        cancel: Option<&AtomicBool>,
+    ) -> Option<BridgeResponse> {
         let transport = self.client.lock().unwrap().clone()?;
         let req_id = transport.next_request_id();
         let wire = BridgeWireFrame::Request {
@@ -290,7 +329,7 @@ impl BridgeClientController {
             payload: req.clone(),
         };
         let wire_json = serde_json::to_string(&wire).ok()?;
-        transport.send_request_wait(req_id, &wire_json, timeout)
+        transport.send_request_wait_cancellable(req_id, &wire_json, timeout, cancel)
     }
 
     pub fn set_option_hold_key(&self, key_code: Option<i32>) {

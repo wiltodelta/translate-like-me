@@ -129,4 +129,62 @@ final class RustFFIBridgeTests: XCTestCase {
         )
         XCTAssertEqual(followUp, .result("Translated: Fallback clip"))
     }
+
+    func testFFIEnvelopeDecodesNullOkAndDictationShortcutCanBeCleared() throws {
+        let suiteName = "com.wiltodelta.tlm.nullok.\(UUID().uuidString)"
+        let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { suite.removePersistentDomain(forName: suiteName) }
+
+        let ptrAddr = UInt64(UInt(bitPattern: Unmanaged.passUnretained(suite).toOpaque()))
+        try withExtendedLifetime(suite) {
+            let saved = KeyCombo(keyCode: 61, modifiers: 2048)
+            let savedData = try JSONEncoder().encode(saved)
+            let savedObj = try JSONSerialization.jsonObject(with: savedData)
+            try FFIBridge.callVoid(
+                "settings.set",
+                ["field": "dictationShortcut", "value": savedObj, "defaultsPtr": ptrAddr]
+            )
+            let loaded: KeyCombo? = try FFIBridge.callDict(
+                "settings.get",
+                ["field": "dictationShortcut", "defaultsPtr": ptrAddr]
+            )
+            XCTAssertEqual(loaded, saved)
+
+            try FFIBridge.callVoid(
+                "settings.set",
+                ["field": "dictationShortcut", "value": NSNull(), "defaultsPtr": ptrAddr]
+            )
+            let cleared: KeyCombo? = try FFIBridge.callDict(
+                "settings.get",
+                ["field": "dictationShortcut", "defaultsPtr": ptrAddr]
+            )
+            XCTAssertNil(cleared)
+        }
+
+        try FFIBridge.callVoid("platform.hotkeysPause", ["paused": false])
+        try FFIBridge.callVoid("platform.hotkeysReload", [
+            "specs": [[
+                "keyCode": 61,
+                "modifiers": 0,
+                "isOptionOnly": true,
+                "kind": "dictation",
+                "useBridgeOption": true
+            ]]
+        ])
+        struct PauseReply: Decodable {
+            let active: Bool
+            let keyCode: Int?
+        }
+        let pauseReply: PauseReply = try FFIBridge.callDict("platform.hotkeysPause", ["paused": true])
+        XCTAssertTrue(pauseReply.active)
+        XCTAssertNil(pauseReply.keyCode)
+        try FFIBridge.callVoid("platform.hotkeysPause", ["paused": false])
+        try FFIBridge.callVoid("platform.hotkeysReload", ["specs": []])
+    }
+
+    func testDictationErrorDownloadFailedPreservesServerDetail() {
+        let err = DictationError.fromRustCode("downloadFailed", detail: "HTTP 503 Service Unavailable")
+        XCTAssertEqual(err as? DictationError, .downloadFailed("HTTP 503 Service Unavailable"))
+        XCTAssertEqual(err.localizedDescription, "HTTP 503 Service Unavailable")
+    }
 }

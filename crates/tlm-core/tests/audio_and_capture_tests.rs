@@ -315,6 +315,8 @@ fn stale_first_buffer_timer_from_cancelled_hold_does_not_rebuild_next_hold() {
     let graphs_cl = Arc::clone(&graphs);
     let starts = Arc::new(AtomicUsize::new(0));
     let starts_cl = Arc::clone(&starts);
+    let (started1_tx, started1_rx) = std::sync::mpsc::channel();
+    let started1_tx = Arc::new(Mutex::new(Some(started1_tx)));
     let (started2_tx, started2_rx) = std::sync::mpsc::channel();
     let started2_tx = Arc::new(Mutex::new(Some(started2_tx)));
     let (delivered2_tx, delivered2_rx) = std::sync::mpsc::channel();
@@ -333,6 +335,7 @@ fn stale_first_buffer_timer_from_cancelled_hold_does_not_rebuild_next_hold() {
         Box::new(move |_, relay, _| {
             graphs_cl.fetch_add(1, Ordering::AcqRel);
             let starts = Arc::clone(&starts_cl);
+            let started1_tx = Arc::clone(&started1_tx);
             let started2_tx = Arc::clone(&started2_tx);
             let delivered2_tx = Arc::clone(&delivered2_tx);
             Ok(Box::new(FakeGraph {
@@ -343,7 +346,11 @@ fn stale_first_buffer_timer_from_cancelled_hold_does_not_rebuild_next_hold() {
                 running: Arc::new(AtomicBool::new(false)),
                 on_start: Box::new(move |_, _| {
                     let n = starts.fetch_add(1, Ordering::AcqRel) + 1;
-                    if n == 2 {
+                    if n == 1 {
+                        if let Some(tx) = started1_tx.lock().unwrap().take() {
+                            let _ = tx.send(());
+                        }
+                    } else if n == 2 {
                         if let Some(tx) = started2_tx.lock().unwrap().take() {
                             let _ = tx.send(());
                         }
@@ -367,7 +374,7 @@ fn stale_first_buffer_timer_from_cancelled_hold_does_not_rebuild_next_hold() {
     worker.prepare(false);
     let hold1 = Arc::new(DictationCaptureRequest::new());
     worker.start(Arc::clone(&hold1), Arc::new(|_| {}));
-    std::thread::sleep(Duration::from_millis(20));
+    started1_rx.recv_timeout(Duration::from_secs(2)).unwrap();
     hold1.end();
     worker.discard(Arc::clone(&hold1));
 

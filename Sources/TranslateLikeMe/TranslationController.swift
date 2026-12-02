@@ -61,21 +61,30 @@ struct TranslationInteraction {
             return (UInt(bitPattern: session), text)
         }.value
         guard let started else { return .noSelection }
-        let sessionAddr = started.sessionAddr
+        let pendingSession = OSAllocatedUnfairLock<UInt?>(initialState: started.sessionAddr)
+        let takeSession: @Sendable () -> UInt? = {
+            pendingSession.withLock { addr in
+                defer { addr = nil }
+                return addr
+            }
+        }
         do {
             try Task.checkCancellation()
             let result = try await transform(started.text)
             try Task.checkCancellation()
             LastResults.shared.record(result, kind: kind)
             let reply = try await FFIBridge.runCancellableCompletion { ctx, doneCb in
-                result.withCString { cRep in
+                guard let sessionAddr = takeSession() else { return 0 }
+                return result.withCString { cRep in
                     tlm_selection_finish_async(UnsafeMutableRawPointer(bitPattern: sessionAddr), cRep, ctx, doneCb)
                 }
             }
             if reply["cancelled"] as? Bool == true { throw CancellationError() }
             return (reply["delivered"] as? Bool == true) ? .pasted : .result(result)
         } catch {
-            tlm_selection_abort(UnsafeMutableRawPointer(bitPattern: sessionAddr))
+            if let sessionAddr = takeSession() {
+                tlm_selection_abort(UnsafeMutableRawPointer(bitPattern: sessionAddr))
+            }
             throw error
         }
     }

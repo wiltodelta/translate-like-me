@@ -57,7 +57,7 @@ pub use locale_tis::{
     ascii_latin_lowercased, available_system_languages, canonical_and_maximal_tag, copy_key_code,
     english_language_name_for_code, interface_locale_identifier, key_code_typing, keyboard_languages,
     localized_language_display_name, nl_dominant_language, nl_leading_lexical_tag, paste_key_code,
-    preferred_languages, uchar_props,
+    preferred_languages, strings_case_insensitive_equal, uchar_props,
 };
 pub use log::{LogLevel, Logger};
 pub use option_gesture::{
@@ -70,5 +70,5 @@ pub use prefs::MacUserDefaults;
 pub use prefs::{MemoryPreferences, PreferencesStore, remove_legacy_keychain_keys, standard_preferences};
 pub use process::{
     OutputAnsweredPredicate, ProcessFailure, ProcessOutput, ProcessRunSpec, clear_thread_signal_mask,
-    run_process, spawn_thread,
+    is_executable_file, run_process, spawn_thread,
 };

@@ -121,8 +121,8 @@ impl BridgeHostDependencies {
 
 struct HostMutableState {
     sessions: HashMap<Uuid, (Uuid, Box<dyn BridgeSelectionSession>)>,
-    option_monitor: OptionHoldMonitor,
     option_client_id: Option<Uuid>,
+    option_generation: u64,
     muted_client_id: Option<Uuid>,
     mute: Box<dyn DictationMuting>,
 }
@@ -135,6 +135,7 @@ pub struct BridgeHostCoordinator {
     deps_deliver_dictation: DeliverDictationFn,
     deps_dictation_snapshot: Box<dyn Fn() -> DictationDestinationSnapshot + Send + Sync>,
     state: Mutex<HostMutableState>,
+    option_monitor: Mutex<OptionHoldMonitor>,
     send_event: Mutex<Arc<dyn Fn(BridgePushEvent) + Send + Sync>>,
 }
 
@@ -150,11 +151,12 @@ impl BridgeHostCoordinator {
             deps_dictation_snapshot: deps.dictation_snapshot,
             state: Mutex::new(HostMutableState {
                 sessions: HashMap::new(),
-                option_monitor: OptionHoldMonitor::new(),
                 option_client_id: None,
+                option_generation: 0,
                 muted_client_id: None,
                 mute: deps.mute,
             }),
+            option_monitor: Mutex::new(OptionHoldMonitor::new()),
             send_event: Mutex::new(Arc::new(|_| {})),
         }
     }
@@ -230,6 +232,7 @@ impl BridgeHostCoordinator {
     }
 
     pub fn client_disconnected(&self, client_id: Uuid) {
+        let mut stop_option = false;
         let abandoned: Vec<Box<dyn BridgeSelectionSession>> = {
             let mut st = self.state.lock().unwrap();
             let list: Vec<_> = st
@@ -239,7 +242,8 @@ impl BridgeHostCoordinator {
                 .collect();
             if st.option_client_id == Some(client_id) {
                 st.option_client_id = None;
-                st.option_monitor.stop();
+                st.option_generation = st.option_generation.wrapping_add(1);
+                stop_option = true;
             }
             if st.muted_client_id == Some(client_id) {
                 st.muted_client_id = None;
@@ -247,6 +251,9 @@ impl BridgeHostCoordinator {
             }
             list
         };
+        if stop_option {
+            self.option_monitor.lock().unwrap().stop();
+        }
         for mut sess in abandoned {
             let _ = sess.finish(None);
         }
@@ -279,14 +286,22 @@ impl BridgeHostCoordinator {
     fn update_option_hold(&self, client_id: Uuid, key_code: Option<i32>) {
         let trusted = (self.deps_trusted)();
         let sender = self.send_event.lock().unwrap().clone();
-        let mut st = self.state.lock().unwrap();
-        st.option_monitor.stop();
-        st.option_client_id = None;
-        let Some(code) = key_code.filter(|&c| c >= 0 && trusted) else {
+        let desired_code = key_code.filter(|&c| c >= 0 && trusted);
+        let generation = {
+            let mut st = self.state.lock().unwrap();
+            st.option_generation = st.option_generation.wrapping_add(1);
+            st.option_client_id = desired_code.map(|_| client_id);
+            st.option_generation
+        };
+        let mut monitor = self.option_monitor.lock().unwrap();
+        if self.state.lock().unwrap().option_generation != generation {
+            return;
+        }
+        monitor.stop();
+        let Some(code) = desired_code else {
             return;
         };
-        st.option_client_id = Some(client_id);
-        let _ = st.option_monitor.start(
+        let _ = monitor.start(
             code as u16,
             None,
             Box::new(move |action: OptionAction| {

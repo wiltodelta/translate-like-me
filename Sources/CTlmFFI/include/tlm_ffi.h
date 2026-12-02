@@ -11,6 +11,7 @@ extern "C" {
 
 typedef void (*TlmProgressFn)(uintptr_t ctx, double fraction);
 typedef void (*TlmCompletionFn)(uintptr_t ctx, const char *result_json);
+typedef void (*TlmReleaseCtxFn)(uintptr_t ctx);
 typedef void (*TlmCaptureEndedFn)(uintptr_t ctx, bool success);
 typedef void (*TlmBridgeStateFn)(uintptr_t ctx, bool connected, bool trusted, const char *version_or_null);
 typedef void (*TlmBridgeOptionFn)(uintptr_t ctx, int32_t action_code);
@@ -117,7 +118,12 @@ void *tlm_capture_worker_create(void *bridge_client_or_null);
 void tlm_capture_worker_use_input(void *worker_ptr, const char *uid_or_null);
 void tlm_capture_worker_prepare(void *worker_ptr, bool rebuild);
 void tlm_capture_worker_release(void *worker_ptr);
-void *tlm_capture_worker_start(void *worker_ptr, uintptr_t ctx, TlmCaptureEndedFn ended_cb);
+void *tlm_capture_worker_start(
+    void *worker_ptr,
+    uintptr_t ctx,
+    TlmCaptureEndedFn ended_cb,
+    TlmReleaseCtxFn release_cb
+);
 void tlm_capture_request_status(
     void *req_ptr,
     double *out_level,
@@ -141,7 +147,8 @@ void *tlm_bridge_client_create(
     bool same_user_only,
     uintptr_t ctx,
     TlmBridgeStateFn state_cb,
-    TlmBridgeOptionFn opt_cb
+    TlmBridgeOptionFn opt_cb,
+    TlmReleaseCtxFn release_cb
 );
 void tlm_bridge_client_start(void *client_ptr);
 void tlm_bridge_client_stop(void *client_ptr);
@@ -171,7 +178,8 @@ void *tlm_bridge_server_start(
     const char *socket_path,
     bool same_user_only,
     uintptr_t ctx,
-    TlmBridgeClientCountFn count_cb
+    TlmBridgeClientCountFn count_cb,
+    TlmReleaseCtxFn release_cb
 );
 void tlm_bridge_server_broadcast_trust(void *server_ptr, bool trusted);
 void tlm_bridge_server_stop_and_free(void *server_ptr);

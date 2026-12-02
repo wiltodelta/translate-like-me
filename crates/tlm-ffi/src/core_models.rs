@@ -263,7 +263,10 @@ fn dispatch_inner(method: &str, params: &Value) -> Result<Option<Value>, String>
             let paused = params.get("paused").and_then(Value::as_bool).unwrap_or(true);
             if paused {
                 let bridge_opt = pause_hotkeys();
-                Ok(json!({ "bridgeOption": bridge_opt }))
+                Ok(json!({
+                    "active": bridge_opt.is_some(),
+                    "keyCode": bridge_opt.flatten()
+                }))
             } else {
                 set_hotkeys_paused(false);
                 Ok(json!({ "ok": true }))

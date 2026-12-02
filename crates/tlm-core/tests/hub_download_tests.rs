@@ -211,7 +211,7 @@ fn resumed_download_preserves_range_and_linked_etag_across_redirect() {
     let split = 512usize;
 
     let dir = TempDir::new("tlm-hub-resume");
-    let incomplete = dir.0.join(".cache/huggingface/download/model.bin.incomplete");
+    let incomplete = HubClient::incomplete_path(&dir.0, &revision, "model.bin");
     std::fs::create_dir_all(incomplete.parent().unwrap()).unwrap();
     std::fs::write(&incomplete, &payload[..split]).unwrap();
 
@@ -265,13 +265,16 @@ fn http_416_clears_stale_incomplete_and_retries_from_zero() {
     let revision = "e".repeat(40);
 
     let dir = TempDir::new("tlm-hub-416");
-    let incomplete = dir.0.join(".cache/huggingface/download/file.bin.incomplete");
+    let incomplete = HubClient::incomplete_path(&dir.0, &revision, "file.bin");
     std::fs::create_dir_all(incomplete.parent().unwrap()).unwrap();
     std::fs::write(&incomplete, vec![0u8; 2048]).unwrap();
 
     let payload_srv = payload.clone();
+    let saw_416 = Arc::new(AtomicBool::new(false));
+    let saw_416_srv = Arc::clone(&saw_416);
     let srv = TestHttpServer::spawn(2, move |req| {
         if req.to_ascii_lowercase().contains("range:") {
+            saw_416_srv.store(true, Ordering::SeqCst);
             b"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()
         } else {
             let mut r = format!(
@@ -286,6 +289,48 @@ fn http_416_clears_stale_incomplete_and_retries_from_zero() {
 
     let res = prepare_file(&dir.0, srv.port, &revision, "file.bin");
     srv.join();
+    assert!(
+        saw_416.load(Ordering::SeqCst),
+        "Expected initial Range to hit 416"
+    );
     assert!(res.is_ok(), "Expected HTTP 416 recovery to succeed, got {res:?}");
     assert_eq!(std::fs::read(dir.0.join("file.bin")).unwrap(), payload);
+}
+
+#[test]
+fn revision_bump_ignores_old_revision_incomplete_partial() {
+    let payload: Vec<u8> = (0..1024).map(|i| ((i * 7) % 251) as u8).collect();
+    let real_sha = sha256_hex(&payload);
+    let old_rev = "1".repeat(40);
+    let new_rev = "2".repeat(40);
+
+    let dir = TempDir::new("tlm-hub-rev-bump");
+    let old_incomplete = HubClient::incomplete_path(&dir.0, &old_rev, "model.bin");
+    std::fs::create_dir_all(old_incomplete.parent().unwrap()).unwrap();
+    std::fs::write(&old_incomplete, vec![0xAAu8; 512]).unwrap();
+
+    let saw_range = Arc::new(AtomicBool::new(false));
+    let saw_range_srv = Arc::clone(&saw_range);
+    let payload_srv = payload.clone();
+    let srv = TestHttpServer::spawn(1, move |req| {
+        if req.to_ascii_lowercase().contains("range:") {
+            saw_range_srv.store(true, Ordering::SeqCst);
+        }
+        let mut r = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nx-linked-etag: \"{real_sha}\"\r\nConnection: close\r\n\r\n",
+            payload_srv.len()
+        )
+        .into_bytes();
+        r.extend_from_slice(&payload_srv);
+        r
+    });
+
+    let res = prepare_file(&dir.0, srv.port, &new_rev, "model.bin");
+    srv.join();
+    assert!(
+        !saw_range.load(Ordering::SeqCst),
+        "Must not send Range from old revision"
+    );
+    assert!(res.is_ok(), "Expected clean fresh download, got {res:?}");
+    assert_eq!(std::fs::read(dir.0.join("model.bin")).unwrap(), payload);
 }

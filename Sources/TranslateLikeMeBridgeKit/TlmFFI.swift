@@ -15,6 +15,20 @@ public struct FFIError: LocalizedError, Sendable, Equatable {
 private struct FFIEnvelope<T: Decodable>: Decodable {
     let ok: T?
     let error: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case ok, error
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        error = try container.decodeIfPresent(String.self, forKey: .error)
+        if container.contains(.ok) {
+            ok = try container.decode(T.self, forKey: .ok)
+        } else {
+            ok = nil
+        }
+    }
 }
 
 private final class AsyncCallContext: @unchecked Sendable {
@@ -40,6 +54,11 @@ private let asyncCompletionTrampoline: TlmCompletionFn = { rawCtx, rawPtr in
         .takeRetainedValue()
     let json = rawPtr.map { String(cString: $0) } ?? #"{"error":"empty async response"}"#
     box.finish(json)
+}
+
+public let ffiReleaseObjectTrampoline: TlmReleaseCtxFn = { rawCtx in
+    guard rawCtx != 0 else { return }
+    Unmanaged<AnyObject>.fromOpaque(UnsafeMutableRawPointer(bitPattern: rawCtx)!).release()
 }
 
 public enum FFIBridge {

@@ -1,11 +1,12 @@
+pub mod dictation_files;
 pub mod dictation_model;
 pub mod hub;
 pub mod local_model;
 pub mod snapshot;
 
+pub use dictation_files::{DictationModelFiles, DictationPrepareError};
 pub use dictation_model::{
-    DictationError, DictationModel, DictationModelFiles, FLUID_SPEECH_CODES, QWEN_LANGUAGES, TokenizerSpec,
-    WHISPER_LANGUAGE_CODES,
+    DictationError, DictationModel, FLUID_SPEECH_CODES, QWEN_LANGUAGES, TokenizerSpec, WHISPER_LANGUAGE_CODES,
 };
 pub use hub::{HubClient, local_repo_location, normalize_etag};
 pub use local_model::{LocalModel, LocalModelError, LocalModelFiles, LocalModelRepository};

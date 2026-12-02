@@ -3,6 +3,7 @@
 #import <CoreAudio/CoreAudio.h>
 #import <Foundation/Foundation.h>
 #include <math.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -223,6 +224,7 @@ typedef struct {
 
 @interface TlmAudioObserver : NSObject {
 @public
+    _Atomic bool _stopped;
     TlmAudioReg _sysRegs[2];
     size_t _sysCount;
     TlmAudioReg _devRegs[4];
@@ -240,20 +242,30 @@ typedef struct {
     _devCount = 0;
 }
 - (void)stopAll {
+    atomic_store(&_stopped, true);
     [self clearDevRegs];
     for (size_t i = 0; i < _sysCount; i++) {
         AudioObjectRemovePropertyListenerBlock(_sysRegs[i].device, &_sysRegs[i].address, self.queue, self.block);
     }
     _sysCount = 0;
+    if (self.queue) {
+        dispatch_sync(self.queue, ^{});
+    }
 }
 @end
 
 void *tlm_audio_observer_create(uintptr_t ctx, TlmAudioChangedFn cb) {
     TlmAudioObserver *obs = [[TlmAudioObserver alloc] init];
+    atomic_init(&obs->_stopped, false);
     obs.queue = dispatch_queue_create("com.wiltodelta.translatelikeme.input-events", DISPATCH_QUEUE_SERIAL);
+    __weak TlmAudioObserver *weakObs = obs;
     obs.block = ^(UInt32 count, const AudioObjectPropertyAddress *addrs) {
         (void)count;
         (void)addrs;
+        TlmAudioObserver *strongObs = weakObs;
+        if (!strongObs || atomic_load(&strongObs->_stopped)) {
+            return;
+        }
         if (cb) cb(ctx);
     };
     AudioObjectPropertySelector sels[2] = {kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice};

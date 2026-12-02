@@ -4,9 +4,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tlm_platform::{PreferencesStore, ProcessFailure, ProcessRunSpec, physical_memory_bytes, run_process};
 
-use crate::harness::adapters::CliEngines;
 use crate::harness::models::HarnessModels;
-use crate::languages::LanguagePair;
 use crate::models::{LocalModel, LocalModelFiles};
 use crate::settings::{Provider, Settings};
 use crate::translator::{Translator, TranslatorError};
@@ -25,41 +23,8 @@ pub enum EngineReadiness {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum EngineHealth {
-    Checking,
     Working,
-    NotInstalled,
-    NotSignedIn,
-    LimitReached { message: String },
     IncorrectTranslation,
-    InsufficientMemory { model: LocalModel },
-    TranslatorFailure { error: TranslatorError },
-    Failed { message: String },
-}
-
-impl EngineHealth {
-    pub fn from_readiness(readiness: &EngineReadiness) -> Option<Self> {
-        match readiness {
-            EngineReadiness::Ready => None,
-            EngineReadiness::NotInstalled => Some(Self::NotInstalled),
-            EngineReadiness::NotLoggedIn => Some(Self::NotSignedIn),
-            EngineReadiness::InsufficientMemory { model } => Some(Self::InsufficientMemory { model: *model }),
-            EngineReadiness::TranslatorFailure { error } => {
-                Some(Self::TranslatorFailure { error: error.clone() })
-            }
-            EngineReadiness::Failed { message } => Some(Self::Failed {
-                message: message.clone(),
-            }),
-        }
-    }
-
-    pub fn from_translator_error(err: TranslatorError) -> Self {
-        match err {
-            TranslatorError::LimitReached { message } => Self::LimitReached { message },
-            TranslatorError::NotSignedIn { .. } => Self::NotSignedIn,
-            TranslatorError::BinaryNotFound { .. } => Self::NotInstalled,
-            other => Self::TranslatorFailure { error: other },
-        }
-    }
 }
 
 pub struct StatusCheckResult {
@@ -84,11 +49,22 @@ impl EngineStatus {
                 recorded_models: false,
             };
         }
-        let Ok(binary) = Translator::resolve_binary(provider.cli_binary_name()) else {
-            return StatusCheckResult {
-                readiness: EngineReadiness::NotInstalled,
-                recorded_models: false,
-            };
+        let binary = match Translator::resolve_binary_cancellable(provider.cli_binary_name(), cancel) {
+            Ok(bin) => bin,
+            Err(TranslatorError::Cancelled) => {
+                return StatusCheckResult {
+                    readiness: EngineReadiness::Failed {
+                        message: "Cancelled".into(),
+                    },
+                    recorded_models: false,
+                };
+            }
+            Err(_) => {
+                return StatusCheckResult {
+                    readiness: EngineReadiness::NotInstalled,
+                    recorded_models: false,
+                };
+            }
         };
         Self::readiness_with_binary(&binary, provider, store, cancel)
     }
@@ -171,12 +147,6 @@ impl EngineStatus {
 pub struct EngineProbe;
 
 impl EngineProbe {
-    pub const SAMPLE: &'static str = "Hello";
-
-    pub fn sample_pair() -> LanguagePair {
-        LanguagePair::new("en", "es", None)
-    }
-
     pub fn translation_health(response: &str) -> EngineHealth {
         let cleaned = response
             .trim_matches(|c: char| c.is_whitespace() || is_unicode_punctuation(c))
@@ -186,24 +156,6 @@ impl EngineProbe {
         } else {
             EngineHealth::IncorrectTranslation
         }
-    }
-
-    pub fn probe_cli(
-        provider: Provider,
-        store: &dyn PreferencesStore,
-        local_files: &LocalModelFiles,
-        cancel: Option<&AtomicBool>,
-    ) -> (EngineHealth, bool) {
-        let status = EngineStatus::check(provider, store, local_files, cancel);
-        if let Some(early) = EngineHealth::from_readiness(&status.readiness) {
-            return (early, status.recorded_models);
-        }
-        let sys = Translator::system_prompt(&Self::sample_pair());
-        let health = match CliEngines::run(&sys, Self::SAMPLE, provider, store, None, cancel) {
-            Ok(resp) => Self::translation_health(&resp),
-            Err(err) => EngineHealth::from_translator_error(err),
-        };
-        (health, status.recorded_models)
     }
 }
 

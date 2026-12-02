@@ -87,6 +87,7 @@ impl DictationSinkStream {
         std::thread::Builder::new()
             .name("tlm-capture-sink".into())
             .spawn(move || {
+                tlm_platform::clear_thread_signal_mask();
                 loop {
                     let Some(s) = worker_ref.upgrade() else {
                         break;

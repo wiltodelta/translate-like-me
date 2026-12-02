@@ -379,61 +379,88 @@ char *tlm_preferred_languages_json(void) {
     }
 }
 
-char *tlm_keyboard_languages_json(void) {
-    @autoreleasepool {
-        NSDictionary *filter = @{(__bridge NSString *)kTISPropertyInputSourceCategory: (__bridge id)kTISCategoryKeyboardInputSource};
-        CFArrayRef list = TISCreateInputSourceList((__bridge CFDictionaryRef)filter, false);
-        if (!list) return tlm_json_encode(@[]);
-        NSArray *sources = CFBridgingRelease(list);
-        NSMutableArray<NSString *> *langs = [NSMutableArray array];
-        for (id src in sources) {
-            TISInputSourceRef ref = (__bridge TISInputSourceRef)src;
-            CFArrayRef prop = TISGetInputSourceProperty(ref, kTISPropertyInputSourceLanguages);
-            if (prop && CFArrayGetCount(prop) > 0) {
-                CFStringRef first = CFArrayGetValueAtIndex(prop, 0);
-                if (first && CFGetTypeID(first) == CFStringGetTypeID()) {
-                    [langs addObject:(__bridge NSString *)first];
-                }
-            }
-        }
-        return tlm_json_encode(langs);
+static void tlm_run_on_main_if_app_running(dispatch_block_t block) {
+    if (![NSThread isMainThread] && NSApp && [NSApp isRunning]) {
+        dispatch_sync(dispatch_get_main_queue(), block);
+    } else {
+        block();
     }
 }
 
-uint16_t tlm_key_code_typing(uint32_t scalar, uint16_t fallback) {
-    @autoreleasepool {
-        TISInputSourceRef source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource();
-        if (!source) return fallback;
-        CFDataRef layoutData = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData);
-        if (!layoutData) {
-            CFRelease(source);
-            return fallback;
-        }
-        const UCKeyboardLayout *layout = (const UCKeyboardLayout *)CFDataGetBytePtr(layoutData);
-        if (!layout) {
-            CFRelease(source);
-            return fallback;
-        }
-        NSString *target = [[NSString alloc] initWithBytes:&scalar length:sizeof(uint32_t) encoding:NSUTF32LittleEndianStringEncoding];
-        UInt32 commandMod = (UInt32)((cmdKey >> 8) & 0xFF);
-        UInt32 kbdType = (UInt32)LMGetKbdType();
-        UniChar chars[4];
-        uint16_t found = fallback;
-        for (uint16_t code = 0; code < 128; code++) {
-            UInt32 deadKeys = 0;
-            UniCharCount actualLen = 0;
-            OSStatus st = UCKeyTranslate(layout, code, kUCKeyActionDown, commandMod, kbdType,
-                                         kUCKeyTranslateNoDeadKeysBit, &deadKeys, 4, &actualLen, chars);
-            if (st == noErr && actualLen > 0) {
-                NSString *s = [NSString stringWithCharacters:chars length:actualLen];
-                if ([s isEqualToString:target]) {
-                    found = code;
-                    break;
+char *tlm_keyboard_languages_json(void) {
+    __block char *result = NULL;
+    tlm_run_on_main_if_app_running(^{
+        @autoreleasepool {
+            NSDictionary *filter = @{(__bridge NSString *)kTISPropertyInputSourceCategory: (__bridge id)kTISCategoryKeyboardInputSource};
+            CFArrayRef list = TISCreateInputSourceList((__bridge CFDictionaryRef)filter, false);
+            if (!list) {
+                result = tlm_json_encode(@[]);
+                return;
+            }
+            NSArray *sources = CFBridgingRelease(list);
+            NSMutableArray<NSString *> *langs = [NSMutableArray array];
+            for (id src in sources) {
+                TISInputSourceRef ref = (__bridge TISInputSourceRef)src;
+                CFArrayRef prop = TISGetInputSourceProperty(ref, kTISPropertyInputSourceLanguages);
+                if (prop && CFArrayGetCount(prop) > 0) {
+                    CFStringRef first = CFArrayGetValueAtIndex(prop, 0);
+                    if (first && CFGetTypeID(first) == CFStringGetTypeID()) {
+                        [langs addObject:(__bridge NSString *)first];
+                    }
                 }
             }
+            result = tlm_json_encode(langs);
         }
-        CFRelease(source);
-        return found;
+    });
+    return result;
+}
+
+uint16_t tlm_key_code_typing(uint32_t scalar, uint16_t fallback) {
+    __block uint16_t found = fallback;
+    tlm_run_on_main_if_app_running(^{
+        @autoreleasepool {
+            TISInputSourceRef source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource();
+            if (!source) return;
+            CFDataRef layoutData = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData);
+            if (!layoutData) {
+                CFRelease(source);
+                return;
+            }
+            const UCKeyboardLayout *layout = (const UCKeyboardLayout *)CFDataGetBytePtr(layoutData);
+            if (!layout) {
+                CFRelease(source);
+                return;
+            }
+            NSString *target = [[NSString alloc] initWithBytes:&scalar length:sizeof(uint32_t) encoding:NSUTF32LittleEndianStringEncoding];
+            UInt32 commandMod = (UInt32)((cmdKey >> 8) & 0xFF);
+            UInt32 kbdType = (UInt32)LMGetKbdType();
+            UniChar chars[4];
+            for (uint16_t code = 0; code < 128; code++) {
+                UInt32 deadKeys = 0;
+                UniCharCount actualLen = 0;
+                OSStatus st = UCKeyTranslate(layout, code, kUCKeyActionDown, commandMod, kbdType,
+                                             kUCKeyTranslateNoDeadKeysBit, &deadKeys, 4, &actualLen, chars);
+                if (st == noErr && actualLen > 0) {
+                    NSString *s = [NSString stringWithCharacters:chars length:actualLen];
+                    if ([s isEqualToString:target]) {
+                        found = code;
+                        break;
+                    }
+                }
+            }
+            CFRelease(source);
+        }
+    });
+    return found;
+}
+
+bool tlm_strings_case_insensitive_equal(const char *a, const char *b) {
+    if (!a || !b) return false;
+    @autoreleasepool {
+        NSString *sa = [NSString stringWithUTF8String:a];
+        NSString *sb = [NSString stringWithUTF8String:b];
+        if (!sa || !sb) return false;
+        return [sa caseInsensitiveCompare:sb] == NSOrderedSame;
     }
 }
 
@@ -699,8 +726,13 @@ int32_t tlm_http_download_file(
             }
         }
         [session finishTasksAndInvalidate];
-        fflush(fp);
-        fclose(fp);
+        bool writeFailed = (fflush(fp) != 0);
+        if (fclose(fp) != 0) writeFailed = true;
+        if (writeFailed && !del.streamError && del.statusCode < 400 && del.statusCode != 0) {
+            del.streamError = [NSError errorWithDomain:NSCocoaErrorDomain
+                                                  code:NSFileWriteOutOfSpaceError
+                                              userInfo:nil];
+        }
 
         if (out_etag) *out_etag = tlm_dup_nsstring(del.etag);
         if (out_linked_etag) *out_linked_etag = tlm_dup_nsstring(del.linkedEtag);
@@ -737,9 +769,10 @@ bool tlm_wait_for_network(const _Atomic bool *cancel_flag, double max_wait_secs)
             }
         });
         nw_path_monitor_start(monitor);
-        int64_t loops = max_wait_secs > 0 ? (int64_t)(max_wait_secs * 10.0) : 3000;
+        bool bounded = max_wait_secs > 0;
+        int64_t loops = bounded ? (int64_t)(max_wait_secs * 10.0) : 0;
         bool ok = false;
-        for (int64_t i = 0; i < loops; i++) {
+        for (int64_t i = 0; !bounded || i < loops; i++) {
             if (cancel_flag && __c11_atomic_load(cancel_flag, __ATOMIC_RELAXED)) {
                 break;
             }

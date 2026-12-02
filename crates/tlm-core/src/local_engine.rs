@@ -59,23 +59,22 @@ impl LocalEngineGate {
 
     pub fn queued_operations(&self) -> usize {
         let st = self.state.lock().unwrap();
-        (st.next_ticket - st.serving_ticket) as usize
+        let total = (st.next_ticket - st.serving_ticket) as usize;
+        if st.occupied {
+            total.saturating_sub(1)
+        } else {
+            total
+        }
     }
 
     pub fn acquire(&self) {
         let mut st = self.state.lock().unwrap();
-        if !st.occupied {
-            st.occupied = true;
-            return;
-        }
         let ticket = st.next_ticket;
         st.next_ticket += 1;
-        while st.occupied && st.serving_ticket != ticket {
+        while st.occupied || st.serving_ticket != ticket {
             st = self.cvar.wait(st).unwrap();
         }
-        if !st.occupied {
-            st.occupied = true;
-        }
+        st.occupied = true;
     }
 
     /// Finishes the current exclusive operation. Returns `Some(model)` if a deferred memory-pressure
@@ -88,13 +87,9 @@ impl LocalEngineGate {
         } else {
             None
         };
-        if st.serving_ticket < st.next_ticket {
-            st.serving_ticket += 1;
-            self.cvar.notify_all();
-        } else {
-            st.occupied = false;
-            self.cvar.notify_all();
-        }
+        st.occupied = false;
+        st.serving_ticket += 1;
+        self.cvar.notify_all();
         unloaded
     }
 

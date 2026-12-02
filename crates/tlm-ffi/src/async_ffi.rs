@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use serde_json::{Value, json};
 use tlm_core::dictation::DictationVocabulary;
 use tlm_core::harness::adapters::{CliEngines, CliInvocation};
-use tlm_core::harness::status::{EngineProbe, EngineStatus};
+use tlm_core::harness::status::EngineStatus;
 use tlm_core::models::hub::HubClient;
-use tlm_core::models::{DictationModel, LocalModel, LocalModelFiles};
+use tlm_core::models::{DictationModel, DictationPrepareError, LocalModel, LocalModelFiles};
 use tlm_core::selection::{LiveDictationAccess, PasteDelivery};
 use tlm_core::settings::{HarnessChoice, Provider};
 use tlm_core::translator::SignInDetector;
@@ -60,6 +60,17 @@ pub(crate) fn cancel_task_by_id(task_id: u64) {
     }
 }
 
+pub(crate) fn spawn_guarded_reply<F>(task_id: u64, ctx: usize, done_cb: TlmCompletionFn, work: F)
+where
+    F: FnOnce() -> Result<Value, String> + Send + 'static,
+{
+    spawn_thread(move || {
+        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
+            .unwrap_or_else(|_| Err("Internal async task panic".into()));
+        finish_task_and_reply(task_id, ctx, done_cb, res);
+    });
+}
+
 pub(crate) fn start_async_call(
     method_ptr: *const c_char,
     params_ptr: *const c_char,
@@ -70,14 +81,14 @@ pub(crate) fn start_async_call(
     let method = crate::handles_ffi::opt_cstr(method_ptr).unwrap_or_default();
     let params_opt = crate::handles_ffi::opt_cstr(params_ptr);
     let (task_id, cancel) = register_task();
-    spawn_thread(move || {
-        let parsed = params_opt
-            .as_deref()
-            .and_then(|s| serde_json::from_str::<Value>(s).ok())
-            .unwrap_or_else(|| json!({}));
-        drop(params_opt);
-        let res = run_async_method(&method, &parsed, &cancel, ctx, progress_cb);
-        finish_task_and_reply(task_id, ctx, done_cb, res);
+    spawn_guarded_reply(task_id, ctx, done_cb, move || {
+        let parsed = match params_opt.as_deref() {
+            Some(raw) => {
+                serde_json::from_str::<Value>(raw).map_err(|e| format!("Invalid params JSON: {e}"))?
+            }
+            None => json!({}),
+        };
+        run_async_method(&method, &parsed, &cancel, ctx, progress_cb)
     });
     task_id
 }
@@ -146,20 +157,6 @@ fn run_async_method(
                 "recordedModels": check.recorded_models,
             }))
         }
-        "engine.probeCli" => {
-            let p_raw = params
-                .get("provider")
-                .and_then(Value::as_str)
-                .ok_or("Missing provider")?;
-            let provider = Provider::parse(p_raw).ok_or("Invalid provider")?;
-            let store = standard_preferences();
-            let (health, recorded) =
-                EngineProbe::probe_cli(provider, &*store, &LocalModelFiles::live(), Some(cancel));
-            Ok(json!({
-                "health": health,
-                "recordedModels": recorded,
-            }))
-        }
         "localModels.download" => {
             let m_raw = params
                 .get("model")
@@ -183,13 +180,13 @@ fn run_async_method(
             if component == "models" {
                 return match files.prepare_models(model, download, &hub, Some(cancel), &emit_progress) {
                     Ok(root) => Ok(json!({ "root": root.to_string_lossy() })),
-                    Err(err) => Ok(json!({ "dictationError": err })),
+                    Err(err) => Ok(prepare_err_json(err)),
                 };
             }
             if component == "detector" {
                 return match files.prepare_speech_detector(download, &hub, Some(cancel), &emit_progress) {
                     Ok(det_root) => Ok(json!({ "detector": det_root.to_string_lossy() })),
-                    Err(err) => Ok(json!({ "dictationError": err })),
+                    Err(err) => Ok(prepare_err_json(err)),
                 };
             }
             let storage_override = params.get("availableStorageOverride").and_then(Value::as_i64);
@@ -206,7 +203,7 @@ fn run_async_method(
                     "tokenizer": tokenizer.map(|t| t.to_string_lossy().into_owned()),
                     "detector": detector.to_string_lossy(),
                 })),
-                Err(err) => Ok(json!({ "dictationError": err })),
+                Err(err) => Ok(prepare_err_json(err)),
             }
         }
         "mic.requestPermission" => Ok(json!({ "granted": request_mic_permission() })),
@@ -226,5 +223,15 @@ fn run_async_method(
             }
         }
         _ => Err(format!("Unknown async method: {method}")),
+    }
+}
+
+fn prepare_err_json(err: DictationPrepareError) -> Value {
+    match err {
+        DictationPrepareError::Error(code) => json!({ "dictationError": code }),
+        DictationPrepareError::DownloadFailed(detail) => json!({
+            "dictationError": "downloadFailed",
+            "dictationErrorDetail": detail,
+        }),
     }
 }

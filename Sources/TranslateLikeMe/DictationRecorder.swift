@@ -1,6 +1,7 @@
 import AVFoundation
 import CTlmFFI
 import Foundation
+import os
 
 @MainActor
 protocol DictationRecording: AnyObject {
@@ -30,32 +31,56 @@ private let captureEndedTrampoline: TlmCaptureEndedFn = { rawCtx, ok in
     box.onEnded(ok)
 }
 
-private final class CaptureStopBox: @unchecked Sendable {
-    let finish: @Sendable (String) -> Void
-    init(_ finish: @escaping @Sendable (String) -> Void) { self.finish = finish }
+private final class CaptureStopFuture: @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock<(String?, CheckedContinuation<String, Never>?)>(
+        initialState: (nil, nil)
+    )
+
+    func complete(_ json: String) {
+        let cont = lock.withLock { state -> CheckedContinuation<String, Never>? in
+            if let existing = state.1 {
+                state.1 = nil
+                return existing
+            }
+            state.0 = json
+            return nil
+        }
+        cont?.resume(returning: json)
+    }
+
+    func awaitResult() async -> String {
+        await withCheckedContinuation { cont in
+            let ready = lock.withLock { state -> String? in
+                if let json = state.0 {
+                    state.0 = nil
+                    return json
+                }
+                state.1 = cont
+                return nil
+            }
+            if let ready { cont.resume(returning: ready) }
+        }
+    }
 }
 
 private let captureStopTrampoline: TlmCompletionFn = { rawCtx, rawPtr in
     guard rawCtx != 0 else { return }
-    let box = Unmanaged<CaptureStopBox>.fromOpaque(UnsafeMutableRawPointer(bitPattern: rawCtx)!)
+    let future = Unmanaged<CaptureStopFuture>.fromOpaque(UnsafeMutableRawPointer(bitPattern: rawCtx)!)
         .takeRetainedValue()
-    box.finish(rawPtr.map { String(cString: $0) } ?? "{}")
+    future.complete(rawPtr.map { String(cString: $0) } ?? "{}")
 }
 
 private final class ActiveCaptureHandle: @unchecked Sendable {
     let generation: UInt64
     let ptr: UnsafeMutableRawPointer
-    let cbBox: Unmanaged<CaptureEndedBox>
 
-    init(generation: UInt64, ptr: UnsafeMutableRawPointer, cbBox: Unmanaged<CaptureEndedBox>) {
+    init(generation: UInt64, ptr: UnsafeMutableRawPointer) {
         self.generation = generation
         self.ptr = ptr
-        self.cbBox = cbBox
     }
 
     deinit {
         tlm_capture_request_free(ptr)
-        cbBox.release()
     }
 }
 
@@ -108,11 +133,12 @@ final class DictationRecorder: DictationRecording {
             }
         })
         let ctx = UInt(bitPattern: box.toOpaque())
-        guard let reqPtr = tlm_capture_worker_start(workerPtr, ctx, captureEndedTrampoline) else {
-            box.release()
+        guard let reqPtr = tlm_capture_worker_start(
+            workerPtr, ctx, captureEndedTrampoline, ffiReleaseObjectTrampoline
+        ) else {
             throw DictationError.microphone
         }
-        active = ActiveCaptureHandle(generation: expectedGeneration, ptr: reqPtr, cbBox: box)
+        active = ActiveCaptureHandle(generation: expectedGeneration, ptr: reqPtr)
     }
 
     private func pollDouble(
@@ -138,20 +164,16 @@ final class DictationRecorder: DictationRecording {
         active = nil
         tlm_capture_request_end(handle.ptr)
         onEnd = nil
-        let wAddr = UInt(bitPattern: workerPtr)
-        let rAddr = UInt(bitPattern: handle.ptr)
+        let future = CaptureStopFuture()
+        let ctx = UInt(bitPattern: Unmanaged.passRetained(future).toOpaque())
+        tlm_capture_worker_stop_async(
+            workerPtr,
+            handle.ptr,
+            ctx,
+            captureStopTrampoline
+        )
         return Task {
-            let retainedKeepAlive = handle
-            let rawJSON: String = await withCheckedContinuation { cont in
-                let box = Unmanaged.passRetained(CaptureStopBox { cont.resume(returning: $0) })
-                tlm_capture_worker_stop_async(
-                    UnsafeMutableRawPointer(bitPattern: wAddr),
-                    UnsafeMutableRawPointer(bitPattern: rAddr),
-                    UInt(bitPattern: box.toOpaque()),
-                    captureStopTrampoline
-                )
-            }
-            _ = retainedKeepAlive
+            let rawJSON = await future.awaitResult()
             guard let data = rawJSON.data(using: .utf8),
                   let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let ok = top["ok"] as? [String: Any] else {
