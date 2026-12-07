@@ -850,7 +850,7 @@ capture_models() {
 capture_activity() {
     appearance "set dark mode to $1" >/dev/null
     local state indicator name
-    for state in translation rewrite recording recognizing; do
+    for state in translation rewrite preparing recording recognizing; do
         case "$state" in
             translation|rewrite)
                 launch 0 "" "" "" "$state"

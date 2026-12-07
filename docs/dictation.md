@@ -12,9 +12,9 @@ Unattended verification, its command and its physical limits:
 [unattended dictation testing](unattended-dictation-testing.md).
 
 The initial implementation follows the [minimal product scope](dictation-feature-plan.md).
-Enable it in Dictation settings, allow microphone access, and wait for the one-time
-model preparation. Hold right Option while speaking, then release to recognize
-and insert. Recording continues for up to one second after release
+Enable it in Dictation settings and allow microphone access. Hold right Option
+and speak when the indicator says Listening. Release to recognize and insert.
+Recording continues for up to one second after release
 (`DictationController.liveReleaseTail`), because speakers often finish their
 last word while letting go; it ends after 300 ms of quiet once 200 ms have
 passed ([latency](dictation-latency.md)). Cancelling the indicator during that tail discards
@@ -151,6 +151,9 @@ phonetic homophones, and cross-script transliterations or inflections via
 `DictationVocabularyFuzzy` across all three models.
 Interrupted first preparation restarts after the cancelled task unwinds. The
 controller stays preparing until assets are ready; termination suppresses that retry.
+Holding the dictation shortcut during preparation shows a wait prompt. The same
+hold starts capture after preparation succeeds. Releasing the key or cancelling
+the hold closes the prompt and lets preparation finish in the background.
 Timed two-minute eviction was removed
 because diagnostic runs showed a material reload cost. No memory-policy control is exposed.
 
@@ -283,12 +286,11 @@ reaching for Escape while holding Option is awkward, and the interval after
 release can be too short to use reliably. Undo after insertion belongs to the
 destination editor. Pointer cancellation and lifecycle invalidation still guard
 pending work. Release drains capture even before its first meter update, or
-cancels hardware startup if it has not begun. Model preparation happens after
-release and cannot delay capture or start a microphone after the key is up.
-The press queues recorder startup and shows nothing; the indicator appears,
-reading Listening, only when the microphone delivers its first audio (about
-60 ms later, [latency](dictation-latency.md)). A Preparing state in between was mistaken for a cue to wait, and
-Listening before audio would invite words the recording misses. The
+cancels hardware startup if it has not begun. An ordinary hold queues recorder
+startup immediately, including when an evicted model can reload in parallel.
+During initial preparation, the wait prompt stays visible until the first
+audio. The indicator reads Listening only after that first audio arrives (see
+[latency](dictation-latency.md)). The
 press reads no Accessibility target, so a slow editor cannot postpone hardware
 setup. This ordering is covered by a controller regression test; it does not
 establish a hardware latency figure. The measured/unmeasured boundary and candidate
@@ -353,8 +355,9 @@ promised string through the pasteboard.
 
 `DictationControllerTests` drives the real controller with controlled model,
 recording and presentation effects. It covers immediate capture after model
-eviction, audio retention through reload, cancellation during reload, interrupted
-first preparation and termination without restarting preparation. Continuations
+eviction, audio retention through reload, cancellation during reload, starting
+capture from a shortcut held through preparation, releasing or cancelling
+before readiness, and termination without restarting preparation. Continuations
 control progress; these tests never request the microphone or drive native windows.
 `crates/tlm-core/tests/models_and_snapshots_tests.rs` covers Git/LFS hashes, streaming across chunk boundaries,
 partial-cache repair, pinned revisions and verification after downloading.

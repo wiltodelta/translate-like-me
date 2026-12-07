@@ -88,7 +88,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         if let preview = dictationPreview, preview != "settings" {
-            DictationIndicator.shared.preview(preview == "recording" ? .recording : .recognizing)
+            let phase: DictationSession.Phase = switch preview {
+            case "preparing": .preparing
+            case "recording": .recording
+            default: .recognizing
+            }
+            DictationIndicator.shared.preview(phase)
         }
     }
 

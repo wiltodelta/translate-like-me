@@ -198,27 +198,6 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertTrue(controller.error?.contains("Try Again") == true)
     }
 
-    func testModelChangePreparesTheChosenModelBeforeAllowingAnotherRecording() async {
-        let engine = ControlledDictationEngine()
-        let recorder = ControlledDictationRecorder()
-        let controller = makeController(engine: engine, recorder: recorder)
-        controller.restore()
-        await controller.operation?.value
-        XCTAssertEqual(engine.loadedModel, .turbo)
-        engine.blockNextPreparation = true
-        controller.selectModel(.qwen3ASR)
-        await engine.waitForPreparation()
-        XCTAssertEqual(controller.model, .qwen3ASR)
-        XCTAssertEqual(controller.phase, .preparing)
-        controller.shortcutPressed()
-        XCTAssertEqual(recorder.starts, 0)
-        engine.finishPreparation()
-        await controller.operation?.value
-        XCTAssertEqual(engine.loadedModel, .qwen3ASR)
-        XCTAssertEqual(engine.models, [.turbo, .qwen3ASR])
-        XCTAssertEqual(controller.phase, .ready)
-    }
-
     func testModelChangeDuringDownloadCancelsAndRestartsWithTheNewChoice() async {
         let engine = ControlledDictationEngine()
         engine.blockNextPreparation = true
@@ -304,15 +283,71 @@ final class DictationControllerTests: XCTestCase {
     }
 
     private func makeController(engine: ControlledDictationEngine,
-                                recorder: ControlledDictationRecorder) -> DictationController {
+                                recorder: ControlledDictationRecorder,
+                                activityVisibility: @escaping (Bool) -> Void = { _ in }) -> DictationController {
         DictationController(enabled: true, engine: engine, recorder: recorder,
-                            interaction: DictationInteraction(endCapture: {}, showError: { _ in },
-                                                              showResult: { _ in }), saveModel: { _ in })
+                            interaction: DictationInteraction(endCapture: { activityVisibility(false) },
+                                                              showError: { _ in }, showResult: { _ in },
+                                                              showCapture: { activityVisibility(true) }),
+                            saveModel: { _ in })
     }
 }
 
 // Input preparation between holds (raw prepared capture).
 extension DictationControllerTests {
+    func testHeldShortcutStartsRecordingAfterModelPreparation() async {
+        let engine = ControlledDictationEngine()
+        let recorder = ControlledDictationRecorder()
+        recorder.isListening = false
+        var activityShown = false
+        let controller = makeController(engine: engine, recorder: recorder) { activityShown = $0 }
+        controller.restore()
+        await controller.operation?.value
+        XCTAssertEqual(engine.loadedModel, .turbo)
+        engine.blockNextPreparation = true
+        controller.selectModel(.qwen3ASR)
+        guard await engine.waitForPreparation(timeout: .seconds(2)) else {
+            return XCTFail("The selected model did not begin preparing")
+        }
+        XCTAssertEqual(controller.model, .qwen3ASR)
+        XCTAssertEqual(controller.phase, .preparing)
+        controller.shortcutPressed()
+        XCTAssertTrue(activityShown)
+        XCTAssertEqual(recorder.starts, 0)
+        engine.finishPreparation()
+        await controller.operation?.value
+        XCTAssertTrue(activityShown)
+        XCTAssertEqual(recorder.starts, 1)
+        XCTAssertEqual(engine.loadedModel, .qwen3ASR)
+        XCTAssertEqual(engine.models, [.turbo, .qwen3ASR])
+        XCTAssertEqual(controller.phase, .starting)
+        controller.shortcutCancelled()
+        XCTAssertFalse(activityShown)
+    }
+
+    func testReleasedOrCancelledShortcutDoesNotStartRecordingAfterPreparation() async {
+        for release in [true, false] {
+            let engine = ControlledDictationEngine()
+            engine.blockNextPreparation = true
+            let recorder = ControlledDictationRecorder()
+            var activityShown = false
+            let controller = makeController(engine: engine, recorder: recorder) { activityShown = $0 }
+            controller.restore()
+            guard await engine.waitForPreparation(timeout: .seconds(2)) else {
+                return XCTFail("The model did not begin preparing")
+            }
+            controller.shortcutPressed()
+            XCTAssertTrue(activityShown)
+            if release { controller.shortcutReleased() } else { controller.shortcutCancelled() }
+            XCTAssertFalse(activityShown)
+            engine.finishPreparation()
+            await controller.operation?.value
+            XCTAssertEqual(controller.phase, .ready)
+            XCTAssertEqual(recorder.starts, 0)
+            XCTAssertFalse(TranslationActivity.shared.isBusy)
+        }
+    }
+
     func testInputIsPreparedOnlyAfterMicrophoneAccessIsGranted() async {
         let engine = ControlledDictationEngine()
         let denied = ControlledDictationRecorder()

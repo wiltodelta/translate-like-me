@@ -283,8 +283,16 @@ struct DictationIndicatorContent: View {
     let cancel: () -> Void
 
     private var listening: Bool { phase == .recording }
+    private var symbol: String? {
+        switch phase {
+        case .preparing, .starting: nil
+        case .recording: "mic.fill"
+        default: "circle.dotted"
+        }
+    }
     private var title: LocalizedStringKey {
         switch phase {
+        case .preparing, .starting: "Preparing dictation…\nWait to speak"
         case .recording: "Listening…"
         case .cancelling: "Cancelling…"
         default: "Recognizing…"
@@ -292,15 +300,17 @@ struct DictationIndicatorContent: View {
     }
 
     var body: some View {
-        ActivityIndicatorContent(title: title, symbol: listening ? "mic.fill" : "circle.dotted",
-                                 level: listening ? level : nil, cancelTitle: "Cancel Dictation", cancel: cancel)
+        ActivityIndicatorContent(title: title, symbol: symbol,
+                                 level: listening ? level : nil,
+                                 cancelTitle: "Cancel Dictation", cancel: cancel)
     }
 }
 
 private struct LiveDictationIndicator: View {
     let controller: DictationController
     var body: some View {
-        DictationIndicatorContent(phase: controller.phase, level: controller.level, cancel: { controller.cancel() })
+        DictationIndicatorContent(phase: controller.phase, level: controller.level,
+                                 cancel: controller.cancelFromIndicator)
     }
 }
 

@@ -8,45 +8,6 @@ private let dictationLog = Logger.app("dictation")
 private let dictationStartupLimit = Duration.seconds(10)
 
 @MainActor
-struct DictationInteraction {
-    var endCapture: () -> Void
-    var showError: (String) -> Void
-    var showResult: (String) -> Void
-    var showCapture: () -> Void = {}
-    // Returns whether the text reached the focused app; nil never pastes (tests).
-    // Main actor: the Paste key lookup reads Text Input Sources, which trap elsewhere.
-    var deliver: (@MainActor (String) async throws -> Bool)?
-
-    static let live = DictationInteraction(endCapture: { DictationIndicator.shared.hide() },
-       showError: { PopupController.shared.showError($0) },
-       showResult: { PopupController.shared.showResult($0, kind: .dictation) },
-       showCapture: { DictationIndicator.shared.show() },
-       deliver: { try await deliverAtFocus($0) })
-
-    private static func deliverAtFocus(_ text: String) async throws -> Bool {
-        let vocabulary = DictationVocabulary.cached(for: Settings.dictationVocabulary)
-        let languages = DictationLanguagePreference.configuredIdentifiers
-        if AppEdition.current == .appStore {
-            return try await BridgeClient.shared.deliverDictation(text, vocabulary: vocabulary,
-                                                                  languageIdentifiers: languages)
-        }
-        struct DeliverReply: Decodable, Sendable {
-            let delivered: Bool?
-            let cancelled: Bool?
-        }
-        let pasteKey = KeyboardLayout.pasteKey
-        let reply: DeliverReply = try await FFIBridge.callAsyncDict("paste.deliverDictationLive", [
-            "text": text,
-            "pasteKey": Int(pasteKey),
-            "vocabulary": Settings.dictationVocabulary,
-            "languageIdentifiers": languages
-        ])
-        if reply.cancelled == true { throw CancellationError() }
-        return reply.delivered == true
-    }
-}
-
-@MainActor
 @Observable
 final class DictationController {
     static let shared = DictationController()
@@ -166,7 +127,8 @@ final class DictationController {
         progress = 0
         let id = session.begin(.preparing)
         operation = Task { [self] in
-            defer { complete(id) }
+            var prepared = false
+            defer { complete(id, resumeHeldShortcut: prepared) }
             guard await recorder.requestPermission() else {
                 fail(String(localized: """
                     Microphone access is off. Allow Translate Like Me in System Settings > Privacy & Security > \
@@ -178,13 +140,19 @@ final class DictationController {
             do {
                 try await prepareEngine(id)
                 guard session.accepts(id, in: .preparing), !Task.isCancelled else { return }
-                session.transition(.ready, for: id)
+                prepared = session.transition(.ready, for: id)
                 dictationLog.notice("Dictation model ready")
             } catch { handle(error, id: id) }
         }
     }
 
     func shortcutPressed() {
+        if enabled && phase == .preparing && !TranslationActivity.shared.isBusy {
+            beginActivity()
+            interaction.showCapture()
+            dictationLog.notice("Dictation hold waiting for model preparation")
+            return
+        }
         guard enabled, phase == .ready || (phase == .failed && canRetryCapture),
               operation == nil, !TranslationActivity.shared.isBusy else {
             dictationLog.notice("""
@@ -201,6 +169,7 @@ final class DictationController {
 
     func shortcutReleased() {
         dictationLog.notice("Dictation hold released, phase \(String(describing: self.phase), privacy: .public)")
+        guard !dismissPendingHold() else { return }
         switch session.releaseAction() {
         case .stop: finishAfterTail()
         case .ignore: break
@@ -209,14 +178,24 @@ final class DictationController {
 
     func shortcutCancelled() {
         dictationLog.notice("Dictation hold cancelled, phase \(String(describing: self.phase), privacy: .public)")
+        guard !dismissPendingHold() else { return }
         if phase == .starting || phase == .recording { cancel() }
     }
 
-    private func startCapture() {
+    func cancelFromIndicator() {
+        if !dismissPendingHold() { cancel() }
+    }
+
+    private func dismissPendingHold() -> Bool {
+        guard phase == .preparing, ownsActivity else { return false }
+        endCapture()
+        return true
+    }
+
+    private func startCapture(indicatorVisible: Bool = false) {
         error = nil
         canRetryCapture = false
-        ownsActivity = true
-        TranslationActivity.shared.isBusy = true
+        beginActivity()
         let id = session.begin(.starting)
         do {
             // Hardware starts on the capture queue.
@@ -243,7 +222,7 @@ final class DictationController {
                     // Listening appears only once the microphone delivers sound.
                     if self.recorder.isListening {
                         self.session.transition(.recording, for: id)
-                        self.interaction.showCapture()
+                        if !indicatorVisible { self.interaction.showCapture() }
                         let elapsed = Int(started.duration(to: .now) / .milliseconds(1))
                         dictationLog.notice("Dictation first audio \(elapsed, privacy: .public) ms after press")
                         self.startModelWarmup(id)
@@ -351,17 +330,23 @@ extension DictationController {
     }
 
     private func fail(_ message: String, id: UUID) {
+        let recordingFailed = ownsActivity && phase != .preparing
         guard session.transition(.failed, for: id) else { return }
         // A failed hold can retry on the next press; preparation failures still
         // require Settings so a hotkey never bypasses permission or asset setup.
-        canRetryCapture = ownsActivity
+        canRetryCapture = recordingFailed
         dictationLog.notice("Dictation entered failed state")
         error = message
         if ownsActivity { interaction.showError(message) }
     }
 
-    private func complete(_ id: UUID) {
+    private func complete(_ id: UUID, resumeHeldShortcut: Bool = false) {
         operation = nil
+        if resumeHeldShortcut && ownsActivity && session.accepts(id, in: .ready) {
+            dictationLog.notice("Dictation starting on held shortcut after model preparation")
+            startCapture(indicatorVisible: true)
+            return
+        }
         endCapture()
         if prepareAfterOperation && enabled {
             prepareAfterOperation = false
@@ -370,6 +355,11 @@ extension DictationController {
         }
         if session.id != id { _ = session.begin(enabled ? .ready : .disabled) }
         releaseModelIfNeeded()
+    }
+
+    private func beginActivity() {
+        ownsActivity = true
+        TranslationActivity.shared.isBusy = true
     }
 
     private func endCapture() {
