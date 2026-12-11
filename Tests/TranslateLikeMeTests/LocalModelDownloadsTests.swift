@@ -23,7 +23,7 @@ final class LocalModelDownloadsTests: XCTestCase {
         Settings.provider = .local
         let store = SettingsStore(refreshCatalog: { _ in })
         let downloads = LocalModelDownloads(removeModel: { _ in XCTFail("Switching must not remove files") })
-        for model in LocalModel.allCases + LocalModel.allCases.reversed() {
+        for model in LocalModel.primaryModels + LocalModel.primaryModels.reversed() {
             store.localModel = model
             XCTAssertEqual(Settings.localModel, model)
             XCTAssertEqual(SettingsStore(refreshCatalog: { _ in }).localModel, model)
@@ -40,7 +40,7 @@ final class LocalModelDownloadsTests: XCTestCase {
             XCTFail("The selected model must never reach removal")
         })
 
-        for model in LocalModel.allCases {
+        for model in LocalModel.primaryModels {
             Settings.localModel = model
             XCTAssertEqual(Settings.localModel, model)
             let state = downloads.state(of: model)

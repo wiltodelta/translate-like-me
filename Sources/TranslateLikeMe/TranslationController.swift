@@ -27,6 +27,7 @@ struct TranslationInteraction {
     var showLimit: (String) -> Void
     var showResult: (String, PopupController.ResultKind) -> Void
     var run: @MainActor (PopupController.ResultKind, SelectionTransform) async throws -> SelectionOutcome
+    var showPolishing: PolishingStarted?
 
     static let live = TranslationInteraction(
         showProgress: { ActivityIndicator.translation.show(kind: $0, cancel: $1) },
@@ -35,7 +36,8 @@ struct TranslationInteraction {
         showEmptyClipboard: { PopupController.shared.showEmptyClipboardHelp() },
         showLimit: { PopupController.shared.showLimitReached($0) },
         showResult: { PopupController.shared.showResult($0, kind: $1) },
-        run: { try await runSelection(kind: $0, transform: $1) }
+        run: { try await runSelection(kind: $0, transform: $1) },
+        showPolishing: { ActivityIndicator.translation.showPolishing() }
     )
 
     private static func runSelection(
@@ -109,14 +111,15 @@ final class TranslationController {
             return
         }
         let subject = "\(Languages.name(for: pair.first)) ↔ \(Languages.name(for: pair.second))"
-        perform("Translate", subject: subject, kind: .translation) {
-            try await Translator.translate($0, pair: pair)
+        perform("Translate", subject: subject, kind: .translation) { [showPolishing = interaction.showPolishing] in
+            try await Translator.translate($0, pair: pair, onPolishing: showPolishing)
         }
     }
 
     func rewrite(preset: RewritePreset) {
+        let showPolishing = interaction.showPolishing
         perform("Rewrite", subject: "preset \(preset.title)", kind: .message) {
-            try await Translator.rewrite($0, preset: preset)
+            try await Translator.rewrite($0, preset: preset, onPolishing: showPolishing)
         }
     }
 

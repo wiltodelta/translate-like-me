@@ -44,6 +44,21 @@ License: Gemma 4 is under the Apache 2.0 license (`google/gemma-4-12B-it` and
 request and does not redistribute weights; the Translation pane's footer names
 the license.
 
+## Result polishing
+
+[RAIW Factual Text Rewriter 9B MLX 4-bit](https://huggingface.co/wiltodelta/raiw-text-rewriter-9b-mlx-4bit)
+is a separate download in Settings > General. The pinned snapshot and
+memory requirement are in the Rust local model catalog. It loads through
+the same Swift MLX runtime, using the Qwen ChatML format with thinking closed
+and the sampling settings from the model card.
+
+When enabled, the rewriter gets the completed translation or Rewrite output,
+including results from CLI providers. The local engine keeps one text model
+resident, so a local first pass and the rewriter take turns in memory.
+Polishing keeps the first result if generation fails or basic checks detect
+a change to numeric literals, links, length or language. The model card lists
+the evaluated languages and factual accuracy.
+
 ## Benchmark (2026-10-20)
 
 M5, 32 GB, Python `mlx-lm`, the shipping `Translator.systemPrompt` and

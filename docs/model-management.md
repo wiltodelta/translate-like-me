@@ -12,10 +12,15 @@ sleep is retried in place until the network returns (`ModelSnapshot`, verified
 live against Hugging Face on 2026-10-23: a cancelled run restarted at the
 partial file's fraction).
 
-`LocalModelDownloads` owns translation downloads, cancellation and removal state.
+`LocalModelDownloads` owns translation and result polishing downloads, cancellation and removal state.
 Removal runs through `LocalEngine`'s existing exclusive operation queue. It has
 an observable state, and a failed removal remains visible instead of being
 logged alone.
+
+General settings shows the RAIW download size and progress beside its Download
+or Cancel action. After it is ready, Manage Models opens the single-model sheet.
+Turn off result polishing to remove the download. The manager rechecks the
+switch when removal is confirmed.
 
 Both managers protect the selected model while its feature is enabled. For
 Translation, choose another local model before removing its download. For

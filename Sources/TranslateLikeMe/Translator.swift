@@ -111,14 +111,19 @@ enum Translator {
     static func translate(
         _ text: String,
         pair: LanguagePair,
-        provider: Provider = Settings.provider
+        provider: Provider = Settings.provider,
+        onPolishing: PolishingStarted? = nil
     ) async throws -> String {
-        guard provider.usesCLI else {
-            return try await translateLocally(text, pair: pair) {
+        let polish = Settings.resultPolishingEnabled
+        let result: String
+        if provider.usesCLI {
+            result = try await run(system: systemPrompt(pair: pair), text: text, provider: provider)
+        } else {
+            result = try await translateLocally(text, pair: pair) {
                 try await run(system: $0, text: text, provider: .local)
             }
         }
-        return try await run(system: systemPrompt(pair: pair), text: text, provider: provider)
+        return try await ResultPolishing.apply(to: result, enabled: polish, onStart: onPolishing)
     }
 
     static func translateLocally(
@@ -141,8 +146,12 @@ enum Translator {
         return reply?.isEcho ?? false
     }
 
-    static func rewrite(_ text: String, preset: RewritePreset) async throws -> String {
-        try await run(system: Rewrite.systemPrompt(preset: preset), text: text, provider: Settings.provider)
+    static func rewrite(_ text: String, preset: RewritePreset, onPolishing: PolishingStarted? = nil)
+        async throws -> String {
+        let polish = Settings.resultPolishingEnabled
+        let system = Rewrite.systemPrompt(preset: preset)
+        let result = try await run(system: system, text: text, provider: Settings.provider)
+        return try await ResultPolishing.apply(to: result, enabled: polish, onStart: onPolishing)
     }
 
     private static func run(system: String, text: String, provider: Provider) async throws -> String {

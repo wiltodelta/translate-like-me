@@ -91,7 +91,7 @@ fn dispatch_inner(method: &str, params: &Value) -> Result<Option<Value>, String>
                 "minimumMemory": m.minimum_memory(),
                 "fits": m.fits(mem),
                 "maskedTokens": m.masked_tokens(),
-                "stopTokens": LocalModel::STOP_TOKENS,
+                "stopTokens": m.stop_tokens(),
                 "isInstalled": installed,
                 "remainingBytes": remaining,
                 "root": root_str,

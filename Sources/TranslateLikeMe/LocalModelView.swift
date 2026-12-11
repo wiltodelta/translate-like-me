@@ -17,7 +17,7 @@ struct LocalModelControls: View {
     var body: some View {
         let model = store.localModel
         Picker("Model", selection: $store.localModel) {
-            ForEach(LocalModel.allCases) { Text($0.title).tag($0) }
+            ForEach(LocalModel.primaryModels) { Text($0.title).tag($0) }
         }
         .disabled(downloads.isDownloading)
         Text(summary ?? model.summary)
@@ -33,10 +33,10 @@ struct LocalModelControls: View {
         .sheet(isPresented: $managingModels) {
             ModelManagementView(title: String(localized: "Translation models"),
                 footer: String(localized: "To remove the selected model, choose another model first."),
-                models: LocalModel.allCases,
+                models: LocalModel.primaryModels,
                 name: { $0.title }, summary: { $0.summary }, selected: { $0 == store.localModel },
                 state: { downloads.state(of: $0) },
-                canDownload: { downloads.fits($0) && !downloads.isDownloading },
+                canDownload: { downloads.canDownload($0) },
                 canRemove: { downloads.canRemove($0, selected: store.localModel) },
                 download: { downloads.download($0) },
                 cancel: { downloads.cancel() }, remove: { downloads.remove($0) })

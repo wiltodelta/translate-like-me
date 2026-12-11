@@ -102,7 +102,7 @@ of the screen shows the operation in progress and lets you cancel it.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="screenshots/general-dark.png">
-    <img src="screenshots/general.png" alt="Two Russian-English language pairs, one with a casual writing style and one for plain translation" width="540" height="787">
+    <img src="screenshots/general.png" alt="Two Russian-English language pairs, one with a casual writing style and one for plain translation" width="540" height="820">
   </picture>
 </p>
 
@@ -121,6 +121,8 @@ You can keep the CLI's default model and effort settings.
 Translation and Rewrite share the selected engine. Settings explains CLI history
 retention; supported defaults and isolation limits are described in the
 [provider support guide](docs/provider-support.md).
+Optional result polishing runs RAIW Factual Text Rewriter on your Mac after either
+action. Set it up in [Settings > General](docs/user-guide.md#settings).
 
 <details>
 <summary>Engine options and local model requirements</summary>

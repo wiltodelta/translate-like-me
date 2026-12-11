@@ -32,6 +32,13 @@ final class SettingsStore {
         }
     }
 
+    var resultPolishingEnabled = Settings.resultPolishingEnabled {
+        didSet {
+            guard resultPolishingEnabled != oldValue else { return }
+            Settings.resultPolishingEnabled = resultPolishingEnabled
+        }
+    }
+
     // The model and effort picked for the selected provider's CLI, a nil field
     // meaning "Default" (HarnessChoice); each provider keeps its own pick.
     var pick = HarnessChoice() {

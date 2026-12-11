@@ -148,6 +148,13 @@ immediately.
   and **Effort** picker listing what the CLI itself offers; **Default** keeps
   the CLI's configured default. For **Local model**, the model with its
   download status and **Manage Models…**.
+- **Result polishing** (General): download RAIW Factual Text Rewriter 9B in this
+  section. Then turn on **Polish translations
+  and rewrites** to give both results a second pass for more natural wording.
+  The switch starts off. The model runs on your Mac with any translation engine.
+  The activity indicator shows **Polishing result…** during the second pass.
+  If the pass fails or changes detected numbers, links or language, the app uses
+  the first result. Turn the switch off to remove the download in **Manage Models…**.
 - **Manage Models…** (Translation and Dictation): the same model list shows every
   available model, its download size, the selected model, download progress and
   Download / Cancel / Remove Download actions. Closing the list keeps downloads
@@ -243,6 +250,8 @@ contract, isolation boundaries and compatibility checks.
   picked and nowhere else: Anthropic (Claude), OpenAI (ChatGPT), xAI (Grok), or
   Google (Gemini), through its official CLI. With the local model they never
   leave your Mac. The app has no server, analytics or telemetry.
+- Result polishing runs locally. Hugging Face serves the model files, and the
+  polishing step sends no text over the network.
 - Each CLI receives the text on standard input, never as a command-line
   argument, so it does not show up in the process list.
 - The claude and codex CLIs run with session history off, so translations are

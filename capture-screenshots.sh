@@ -86,7 +86,7 @@ fi
 # CAPTURE_MODEL_KIND=translation|speech limits that pass to one manager.
 # CAPTURE_MODEL_INTERACTIONS=0 captures the manager without retesting its dismissal routes.
 # CAPTURE_MENU_ONLY=1 refreshes just menu.png and menu-dark.png.
-# CAPTURE_ACTIVITY_ONLY=1 captures translation, Rewrite and dictation indicators.
+# CAPTURE_ACTIVITY_ONLY=1 captures translation, Rewrite, polishing and dictation indicators.
 # CAPTURE_RESULTS_ONLY=1 with CAPTURE_OUT=<dir> checks empty, partial and full
 # recovery submenus. Its synthetic launch fixtures never call a model or record audio.
 
@@ -850,9 +850,9 @@ capture_models() {
 capture_activity() {
     appearance "set dark mode to $1" >/dev/null
     local state indicator name
-    for state in translation rewrite preparing recording recognizing; do
+    for state in translation rewrite polishing preparing recording recognizing; do
         case "$state" in
-            translation|rewrite)
+            translation|rewrite|polishing)
                 launch 0 "" "" "" "$state"
                 if [ "$state" = rewrite ]; then indicator=$(localized Rewrite)
                 else indicator=$(localized Translation); fi

@@ -51,17 +51,37 @@ final class ActivityIndicator {
     static let translation = ActivityIndicator(title: String(localized: "Translation"))
     private var title: String
     private var panel: ActivityPanel?
+    private var selection: (kind: PopupController.ResultKind, cancel: () -> Void)?
 
     init(title: String) { self.title = title }
 
     func show(kind: PopupController.ResultKind, cancel: @escaping () -> Void) {
+        selection = (kind, cancel)
         title = kind.copyTitle
-        show(ActivityIndicatorContent(title: kind == .message ? "Rewriting…" : "Translating…",
-                                      cancelTitle: kind == .message ? "Cancel Rewrite" : "Cancel Translation",
-                                      cancel: cancel))
+        showSelectionProgress(kind == .message ? "Rewriting…" : "Translating…", reposition: true)
     }
 
-    func hide() { panel?.orderOut(nil) }
+    func showPolishing() {
+        showSelectionProgress("Polishing result…", reposition: false)
+    }
+
+    private func showSelectionProgress(_ message: LocalizedStringKey, reposition: Bool) {
+        guard let selection else { return }
+        let content = ActivityIndicatorContent(
+            title: message, cancelTitle: selection.kind == .message ? "Cancel Rewrite" : "Cancel Translation",
+            cancel: selection.cancel
+        )
+        if reposition {
+            show(content)
+        } else {
+            panel?.contentView = NSHostingView(rootView: content)
+        }
+    }
+
+    func hide() {
+        selection = nil
+        panel?.orderOut(nil)
+    }
 
     func show(_ content: some View) {
         if panel == nil {

@@ -30,13 +30,13 @@ final class LocalModelIntegrationTests: XCTestCase {
                 .appendingPathComponent("Library/Application Support/com.wiltodelta.translatelikeme.dev/Translation")
         let files = LocalModelFiles(base: base)
         if ProcessInfo.processInfo.environment["TLM_LOCAL_CHECK_DOWNLOAD"] == "YES" {
-            for model in LocalModel.allCases where !files.isInstalled(model) {
+            for model in LocalModel.primaryModels where !files.isInstalled(model) {
                 try await files.download(model) { _ in }
             }
         }
         let engine = LocalEngine(files: files)
         var rows: [[String: Any]] = []
-        for model in LocalModel.allCases {
+        for model in LocalModel.primaryModels {
             for (index, sample) in Self.samples.enumerated() {
                 for repetition in 1...3 {
                     let text = try await Translator.translateLocally(sample.text, pair: sample.pair) { system in

@@ -86,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ActivityIndicator.translation.show(kind: preview == "rewrite" ? .message : .translation) {
                 ActivityIndicator.translation.hide()
             }
+            if preview == "polishing" { ActivityIndicator.translation.showPolishing() }
         }
         if let preview = dictationPreview, preview != "settings" {
             let phase: DictationSession.Phase = switch preview {

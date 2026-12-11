@@ -291,6 +291,7 @@ fn handle_settings_get(params: &Value) -> Result<Value, String> {
         "dictationModel" => Ok(json!(Settings::dictation_model(&*store))),
         "dictationMicrophone" => Ok(json!(Settings::dictation_microphone(&*store))),
         "dictationEnabled" => Ok(json!(Settings::dictation_enabled(&*store))),
+        "resultPolishingEnabled" => Ok(json!(Settings::result_polishing_enabled(&*store))),
         "dictationShortcut" => Ok(json!(Settings::dictation_shortcut(&*store, edition))),
         "dictationVocabulary" => Ok(json!(Settings::dictation_vocabulary(&*store))),
         "languagePairs" => Ok(json!(Settings::language_pairs(&*store))),
@@ -345,6 +346,9 @@ fn handle_settings_set(params: &Value) -> Result<Value, String> {
         "dictationEnabled" => {
             let en = val.as_bool().unwrap_or(false);
             Settings::set_dictation_enabled(&*store, en);
+        }
+        "resultPolishingEnabled" => {
+            Settings::set_result_polishing_enabled(&*store, val.as_bool().unwrap_or(false));
         }
         "dictationShortcut" => {
             let sc: Option<KeyCombo> = serde_json::from_value(val).map_err(|e| e.to_string())?;

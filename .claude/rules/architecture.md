@@ -222,7 +222,10 @@ Read before editing this domain.
   verifies and removes with the model under one marker); `Settings.localModel` holds the pick,
   `LocalModelControls` shows it in the Translation pane, and
   `LocalModelDownloads` owns download, cancel and removal through the shared
-  `ModelManagementView`. File ownership and both model managers: `docs/model-management.md`.
+  `ModelManagementView`. General settings uses the same download manager for the
+  optional RAIW pass after Translation or Rewrite. `ResultPolishing` runs through
+  the shared local engine before delivery. File ownership and model managers:
+  `docs/model-management.md`.
   `EngineStatus` checks the model's memory minimum before calling a verified download ready
   (`LocalModelFiles`: a marker
   and exact sizes; hashes are checked once, after downloading). The engine

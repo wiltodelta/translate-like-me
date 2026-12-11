@@ -164,11 +164,22 @@ impl Settings {
         store
             .get_string("localModel")
             .and_then(|s| LocalModel::parse(&s))
+            .filter(|model| model.is_primary())
             .unwrap_or_else(|| LocalModel::default_model(physical_memory))
     }
 
     pub fn set_local_model(store: &dyn PreferencesStore, model: LocalModel) {
-        store.set_string("localModel", Some(model.as_str()));
+        if model.is_primary() {
+            store.set_string("localModel", Some(model.as_str()));
+        }
+    }
+
+    pub fn result_polishing_enabled(store: &dyn PreferencesStore) -> bool {
+        store.get_bool("resultPolishingEnabled").unwrap_or(false)
+    }
+
+    pub fn set_result_polishing_enabled(store: &dyn PreferencesStore, enabled: bool) {
+        store.set_bool("resultPolishingEnabled", enabled);
     }
 
     pub fn dictation_enabled(store: &dyn PreferencesStore) -> bool {

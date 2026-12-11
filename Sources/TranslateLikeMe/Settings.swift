@@ -171,6 +171,11 @@ enum Settings {
         set { setEncodable("localModel", value: newValue.rawValue) }
     }
 
+    static var resultPolishingEnabled: Bool {
+        get { get("resultPolishingEnabled") ?? false }
+        set { setEncodable("resultPolishingEnabled", value: newValue) }
+    }
+
     static var dictationEnabled: Bool {
         get { get("dictationEnabled") ?? false }
         set { setEncodable("dictationEnabled", value: newValue) }

@@ -10,7 +10,9 @@ private let log = Logger.app("local")
 @MainActor
 @Observable
 final class LocalModelDownloads {
-    static let shared = LocalModelDownloads(didDownload: { LocalPreparation.refreshSelected() })
+    static let shared = LocalModelDownloads(didDownload: { model in
+        if model == Settings.localModel { LocalPreparation.refreshSelected() }
+    })
 
     typealias State = ModelDownloadState
     typealias Removal = @MainActor (LocalModel) async throws -> Void
@@ -20,9 +22,9 @@ final class LocalModelDownloads {
     @ObservationIgnored private var removing: Set<LocalModel> = []
     @ObservationIgnored private let files = LocalModelFiles.live
     @ObservationIgnored private let removeModel: Removal
-    @ObservationIgnored private let didDownload: () -> Void
+    @ObservationIgnored private let didDownload: (LocalModel) -> Void
 
-    init(didDownload: @escaping () -> Void = {},
+    init(didDownload: @escaping (LocalModel) -> Void = { _ in },
          removeModel: @escaping Removal = { try await LocalEngine.shared.remove($0) }) {
         self.didDownload = didDownload
         self.removeModel = removeModel
@@ -43,8 +45,12 @@ final class LocalModelDownloads {
         }
     }
 
+    func canDownload(_ model: LocalModel, verify: Bool = false) -> Bool {
+        task == nil && !removing.contains(model) && fits(model) && (verify || state(of: model) != .ready)
+    }
+
     func download(_ model: LocalModel, verify: Bool = false) {
-        guard task == nil, !removing.contains(model), fits(model), verify || state(of: model) != .ready else { return }
+        guard canDownload(model, verify: verify) else { return }
         states[model] = .downloading(0)
         log.notice("Local model \(model.rawValue, privacy: .public) download started")
         let run = Task {
@@ -56,7 +62,7 @@ final class LocalModelDownloads {
                     }
                 }
                 states[model] = .ready
-                didDownload()
+                didDownload(model)
                 log.notice("Local model \(model.rawValue, privacy: .public) downloaded and verified")
             } catch let error where error is CancellationError || Task.isCancelled {
                 states[model] = .notDownloaded
@@ -70,7 +76,8 @@ final class LocalModelDownloads {
     }
 
     // Keeps the files fetched so far; the next download resumes from them.
-    func cancel() {
+    func cancel(_ model: LocalModel? = nil) {
+        guard model == nil || task?.model == model else { return }
         task?.run.cancel()
     }
 
@@ -94,8 +101,9 @@ final class LocalModelDownloads {
     }
 
     func remove(_ model: LocalModel) {
-        // Recheck the current selection: it may have changed since confirmation opened.
-        guard canRemove(model, selected: Settings.localModel) else { return }
+        // Recheck settings: they may have changed since confirmation opened.
+        guard model != .raiwTextRewriter9B || !Settings.resultPolishingEnabled,
+              canRemove(model, selected: Settings.localModel) else { return }
         removing.insert(model)
         states[model] = .removing
         Task {

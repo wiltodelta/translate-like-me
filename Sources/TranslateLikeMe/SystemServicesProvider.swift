@@ -22,7 +22,7 @@ final class SystemServicesProvider: NSObject {
             return
         }
         performService(on: pasteboard, kind: .translation, error: error) { text in
-            try await Translator.translate(text, pair: pair)
+            try await Translator.translate(text, pair: pair) { ActivityIndicator.translation.showPolishing() }
         }
     }
 
@@ -36,7 +36,7 @@ final class SystemServicesProvider: NSObject {
             return
         }
         performService(on: pasteboard, kind: .message, error: error) { text in
-            try await Translator.rewrite(text, preset: preset)
+            try await Translator.rewrite(text, preset: preset) { ActivityIndicator.translation.showPolishing() }
         }
     }
 

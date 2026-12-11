@@ -15,6 +15,7 @@ struct GeneralSettingsView: View {
     var body: some View {
         Form {
             languagesSection
+            ResultPolishingSection(isEnabled: $store.resultPolishingEnabled)
             if AppEdition.current == .appStore && bridge.isConnected {
                 BridgeIntegrationSection(bridge: bridge)
             }

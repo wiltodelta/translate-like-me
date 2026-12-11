@@ -22,7 +22,7 @@ protocol LocalLoading: Sendable {
     func release()
 }
 
-// Runs translations on this Mac. One model is resident at a time: loading
+// Runs text generation on this Mac. One model is resident at a time: loading
 // takes 2-6 s from a warm disk cache (docs/local-translation.md), so it stays
 // loaded between runs until memory pressure, a configuration change or removal.
 // Memory pressure releases it once the active operation drains, since Gemma 4
@@ -171,7 +171,7 @@ struct MLXLoader: LocalLoading {
             draft = Draft(model: try await MTPDrafterModelFactory.shared.load(from: drafter,
                                                                               using: TokenizerLoader()).model)
         }
-        return Generator(container: container, heads: PromptHeads(), draft: draft, maskIDs: maskIDs)
+        return Generator(container: container, heads: PromptHeads(), draft: draft, maskIDs: maskIDs, model: model)
     }
 
     func release() { Memory.clearCache() }
@@ -188,6 +188,7 @@ struct MLXLoader: LocalLoading {
         let heads: PromptHeads
         let draft: Draft?
         let maskIDs: [Int]
+        let model: LocalModel
 
         func prepare(head: String) async throws {
             try await container.perform { (context: ModelContext) in
@@ -199,15 +200,16 @@ struct MLXLoader: LocalLoading {
             }
         }
 
-        // The sampling of the benchmark (temperature 0.3, top-p 0.95). A
-        // cancelled run drains the SDK producer before releasing the model.
+        // A cancelled run drains the SDK producer before releasing the model.
         func complete(_ prompt: String, head: String, maxTokens: Int) async throws -> String {
             try await container.perform { (context: ModelContext) in
                 var context = context
-                context.configuration.extraEOSTokens = LocalModel.stopTokens
+                context.configuration.extraEOSTokens = model.stopTokens
                 let tokens = context.tokenizer.encode(text: prompt, addSpecialTokens: false)
                 try Task.checkCancellation()
-                let parameters = GenerateParameters(maxTokens: maxTokens, temperature: 0.3, topP: 0.95)
+                let isPolishing = model == .raiwTextRewriter9B
+                let parameters = GenerateParameters(maxTokens: maxTokens, temperature: isPolishing ? 0.7 : 0.3,
+                                                    topP: isPolishing ? 0.9 : 0.95)
                 let (cache, rest) = try heads.split(tokens, head: context.tokenizer.encode(text: head,
                     addSpecialTokens: false), model: context.model, parameters: parameters)
                 let input = LMInput(tokens: MLXArray(rest))

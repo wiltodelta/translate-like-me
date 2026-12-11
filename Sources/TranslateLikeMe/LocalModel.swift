@@ -32,6 +32,9 @@ struct LocalModelInfoDTO: Decodable, Sendable {
 enum LocalModel: String, CaseIterable, Codable, Identifiable, Sendable {
     case gemma4Model12B = "gemma-4-12b"
     case gemma4E2B = "gemma-4-e2b"
+    case raiwTextRewriter9B = "raiw-text-rewriter-9b"
+
+    static let primaryModels = allCases.filter { $0 != .raiwTextRewriter9B }
 
     struct PreparedPrompt: Decodable, Sendable {
         let prompt: String
@@ -81,6 +84,7 @@ enum LocalModel: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .gemma4Model12B: "Gemma 4 12B"
         case .gemma4E2B: "Gemma 4 E2B"
+        case .raiwTextRewriter9B: "RAIW Factual Text Rewriter 9B"
         }
     }
 
@@ -97,6 +101,8 @@ enum LocalModel: String, CaseIterable, Codable, Identifiable, Sendable {
                 translate a third language into the wrong one of your pair, and in Rewrite keep a detail \
                 you corrected while speaking.
                 """)
+        case .raiwTextRewriter9B:
+            downloadSummary
         }
     }
 
@@ -115,7 +121,7 @@ enum LocalModel: String, CaseIterable, Codable, Identifiable, Sendable {
     var files: [LocalModelFileSpec] { repositories.first?.files ?? [] }
     var drafter: LocalModelRepository? { repositories.count > 1 ? repositories[1] : nil }
     var verifiedRevisions: String { staticInfo?.verifiedRevisions ?? revision }
-    static let stopTokens: Set<String> = ["<turn|>", "<eos>"]
+    var stopTokens: Set<String> { Set(staticInfo?.stopTokens ?? []) }
 
     func fits(physicalMemory: UInt64) -> Bool {
         physicalMemory >= minimumMemory

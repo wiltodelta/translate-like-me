@@ -46,7 +46,7 @@ struct ModelManagementView<Model: Identifiable>: View {
         }
         .onExitCommand { dismiss() }
         .padding(20)
-        .frame(width: 520, height: models.count > 2 ? 560 : 440)
+        .frame(width: 520, height: sheetHeight)
         .sheet(item: $pendingRemoval, onDismiss: {
             guard let model = confirmedRemoval else { return }
             confirmedRemoval = nil
@@ -59,6 +59,14 @@ struct ModelManagementView<Model: Identifiable>: View {
                     pendingRemoval = nil
                 }
         })
+    }
+
+    private var sheetHeight: CGFloat {
+        switch models.count {
+        case 1: 260
+        case 0, 2: 440
+        default: 560
+        }
     }
 
     private func row(_ model: Model) -> some View {
