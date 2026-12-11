@@ -83,7 +83,7 @@ impl SelectionTarget {
         if let Some(ref after_text) = raw.ranged_after {
             DictationInsertionContext::new(Some(before), Some(after_text.clone()), complete)
         } else if raw.after_status.as_deref() == Some("aborted") {
-            DictationInsertionContext::default()
+            DictationInsertionContext::new(Some(before), None, complete)
         } else {
             let fallback = Self::fallback_insertion_context(raw, sel_loc, 0);
             if fallback.before_slice.is_some() || before.is_empty() {

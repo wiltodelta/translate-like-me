@@ -3,15 +3,47 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tlm_core::dictation::{
-    DictationDestinationSnapshot, DictationInsertionContext, DictationInsertionTarget, DictationPhase,
-    DictationReleaseAction, DictationSession, DictationVocabulary,
+    DictationDestinationSnapshot, DictationInsertion, DictationInsertionContext, DictationInsertionTarget,
+    DictationPhase, DictationReleaseAction, DictationSession, DictationVocabulary,
 };
 use tlm_core::selection::{
     BridgeClientController, BridgeHostCoordinator, BridgeHostDependencies, BridgePushEvent,
     BridgeSelectionSession, CancelledError, CopiedSelection, PasteAccess, PasteDelivery, ReceiptProbe,
-    RunningBridgeServer, SelectionAccess, SelectionOutcome, SelectionWorkflow,
+    RunningBridgeServer, SelectionAccess, SelectionOutcome, SelectionTarget, SelectionWorkflow,
 };
-use tlm_platform::{DictationMuting, OptionAction, PeerSecurityPolicy};
+use tlm_platform::{DictationMuting, OptionAction, PeerSecurityPolicy, RawFocusedAxQuery};
+
+#[test]
+fn dictation_keeps_the_prefix_when_reading_after_the_caret_times_out() {
+    let before = "Да, давай первым";
+    let raw = RawFocusedAxQuery {
+        pid: 41,
+        has_verified_focused: true,
+        sel_location: Some(before.encode_utf16().count()),
+        sel_length: Some(0),
+        ranged_before: Some(before.into()),
+        after_status: Some("aborted".into()),
+        ..RawFocusedAxQuery::default()
+    };
+    let vocabulary = DictationVocabulary::empty();
+    let target = SelectionTarget::target_from_raw(&raw).unwrap();
+    assert_eq!(target.context.after_slice, None);
+    assert_eq!(
+        DictationInsertion::format("Для начала.", &target.context, &vocabulary, &[]),
+        " для начала."
+    );
+
+    let raw_without_prefix = RawFocusedAxQuery {
+        ranged_before: None,
+        before_status: Some("aborted".into()),
+        ..raw
+    };
+    let target = SelectionTarget::target_from_raw(&raw_without_prefix).unwrap();
+    assert_eq!(
+        DictationInsertion::format("Для начала.", &target.context, &vocabulary, &[]),
+        "Для начала."
+    );
+}
 
 struct FakeReceipt {
     count: i64,

@@ -124,7 +124,9 @@ At insertion time (`DictationInsertion.format`), bounded 24-unit UTF-16 slices
 before and after the caret adapt spacing, mid-sentence capitalization, and
 single-clause trailing auto-periods across scripts via Unicode scalar properties
 without touching sentence starts, outline markers, acronyms, vocabulary terms,
-proper names, or German nouns.
+proper names, or German nouns. A timeout reading after the caret preserves
+the prefix already read for spacing and capitalization. When the editor
+exposes no caret position, dictation preserves the transcript's formatting.
 
 Before preparation, the app checks the cache volume for at least 8 GB free.
 This is a conservative preparation budget, not a measured universal Core ML

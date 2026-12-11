@@ -166,8 +166,8 @@ Read before editing this domain.
   700 ms, and an unread paste (a read-only field) is shown with Copy after 3 s,
   never retried. `PasteAccess.destination()`, asked just before writing, is
   `SelectionTarget.destination`, the focused process unless a secure field
-  holds focus (dictation's `PasteAccess.dictationTarget()` also reads an optional
-  preceding character for spacing without gating delivery on AX text); translation
+  holds focus (dictation's `PasteAccess.dictationTarget()` also reads bounded text
+  around the caret for formatting without gating delivery on AX text); translation
   also requires it to be the original process, with
   no intervening typing, click or app activation (`SelectionActivity`). The
   live adapters share the pasteboard through `LivePasteAccess`. No AX element,

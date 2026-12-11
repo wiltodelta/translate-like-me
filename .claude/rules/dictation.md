@@ -226,8 +226,9 @@ Compute-policy findings and the reproducible synthetic benchmark:
   is AX's focused process, else the frontmost app; only a secure text field or
   no process at all retains the result. `SelectionTarget.dictationSnapshot` (250 ms total
   budget) and `dictationTarget` set `AXUIElementSetMessagingTimeout` (up to 200 ms) on every
-  returned child `AXUIElement`, fail closed on secure or timed-out elements, query ranged text
+  returned child `AXUIElement`, require a verified non-secure element for text reads, query ranged text
   before `kAXValueAttribute` fallback (only when `kAXNumberOfCharactersAttribute` is `0...32,768`),
+  preserve the verified prefix for insertion if reading after the caret times out,
   and format mid-sentence casing, trailing auto-periods, and spaces around the caret in
   `PasteDelivery.insert` via `DictationInsertion.format` without logging any UI text or titles
   (non-English `NLTagger` `LinguisticData` assets are on-demand and absent on fresh Macs and CI
