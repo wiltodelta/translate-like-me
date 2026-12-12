@@ -62,7 +62,7 @@ final class ActivityIndicator {
     }
 
     func showPolishing() {
-        showSelectionProgress("Polishing result…", reposition: false)
+        showSelectionProgress("Polishing", reposition: false)
     }
 
     private func showSelectionProgress(_ message: LocalizedStringKey, reposition: Bool) {

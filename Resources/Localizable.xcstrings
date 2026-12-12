@@ -8915,60 +8915,60 @@
         }
       }
     },
-    "Polishing result…" : {
+    "Polishing" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ergebnis wird überarbeitet…"
+            "value" : "Wird überarbeitet"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Puliendo el resultado…"
+            "value" : "Puliendo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Retouche du résultat…"
+            "value" : "Retouche en cours"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rifinitura del risultato…"
+            "value" : "Rifinitura in corso"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "結果を整えています…"
+            "value" : "整えています"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "결과 다듬는 중…"
+            "value" : "다듬는 중"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Refinando o resultado…"
+            "value" : "Refinando"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Дорабатываю результат…"
+            "value" : "Дорабатываю"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在润色结果…"
+            "value" : "正在润色"
           }
         }
       }

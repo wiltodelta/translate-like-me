@@ -152,7 +152,7 @@ immediately.
   section. Then turn on **Polish translations
   and rewrites** to give both results a second pass for more natural wording.
   The switch starts off. The model runs on your Mac with any translation engine.
-  The activity indicator shows **Polishing result…** during the second pass.
+  The activity indicator shows **Polishing** during the second pass.
   If the pass fails or changes detected numbers, links or language, the app uses
   the first result. Turn the switch off to remove the download in **Manage Models…**.
 - **Manage Models…** (Translation and Dictation): the same model list shows every
