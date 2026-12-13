@@ -197,7 +197,7 @@ final class LocalEngineTests: XCTestCase {
 
     override func setUp() async throws {
         base = FileManager.default.temporaryDirectory.appendingPathComponent("tlm-engine-\(UUID().uuidString)")
-        for model in LocalModel.allCases {
+        for model in LocalModel.primaryModels {
             try placeFiles(of: model, in: base)
             try markModelVerified(model, in: base)
         }
@@ -305,6 +305,35 @@ final class LocalEngineTests: XCTestCase {
         }
     }
 
+    func testRewriterSmokeFailureLeavesThePreviousInstallationAvailable() async throws {
+        let model = LocalModel.raiwTextRewriter9B
+        let files = LocalModelFiles(base: base)
+        let staged = files.root(for: model)
+        let legacy = base.appendingPathComponent("models").appendingPathComponent(model.repository)
+        try placeFiles(of: model, in: base)
+        try FileManager.default.createDirectory(at: legacy.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: staged, to: legacy)
+        try placeFiles(of: model, in: base)
+        try markModelVerified(model, in: base, revision: "f97246c3a914487130fff976503ee144f403bfb9")
+        let stagedBase = base.appendingPathComponent("rewriter-revisions").appendingPathComponent(model.revision)
+        try markModelVerified(model, in: stagedBase)
+
+        let rejected = engine(loader: FakeLoader(answer: "The meeting starts at 11."))
+        do {
+            try await rejected.activateDownloadedModel(model)
+            XCTFail("A smoke check that changes a number must reject the update")
+        } catch LocalModelError.incomplete {
+            XCTAssertTrue(files.isInstalled(model))
+            XCTAssertEqual(files.root(for: model).path, legacy.path)
+        }
+
+        let accepted = engine(loader: FakeLoader(answer: "The meeting begins at 10."))
+        try await accepted.activateDownloadedModel(model)
+        XCTAssertEqual(files.root(for: model).path, staged.path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
+    }
+
     func testMissingDownloadOrMemoryFailsBeforeLoading() async throws {
         let loader = FakeLoader()
         try FileManager.default.removeItem(at: base.appendingPathComponent("gemma-4-e2b.verified"))
@@ -349,7 +378,11 @@ private func markModelVerified(_ model: LocalModel, in base: URL, revision: Stri
 private final class FakeLoader: LocalLoading, @unchecked Sendable {
     let started = TestGate()
     let generationGate: TestGate?
-    init(generationGate: TestGate? = nil) { self.generationGate = generationGate }
+    let answer: String?
+    init(generationGate: TestGate? = nil, answer: String? = nil) {
+        self.generationGate = generationGate
+        self.answer = answer
+    }
     private let state = OSAllocatedUnfairLock(initialState: (events: [String](), maxTokens: [Int](),
                                                              drafters: [URL?](), heads: [String]()))
     var events: [String] { state.withLock { $0.events } }
@@ -380,7 +413,7 @@ private final class FakeLoader: LocalLoading, @unchecked Sendable {
             loader.record(maxTokens: maxTokens)
             await loader.started.open()
             await loader.generationGate?.wait()
-            return "out:" + prompt
+            return loader.answer ?? "out:" + prompt
         }
     }
 }

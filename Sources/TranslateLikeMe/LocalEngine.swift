@@ -73,6 +73,55 @@ actor LocalEngine {
         try files.remove(model)
     }
 
+    func activateDownloadedModel(_ model: LocalModel) async throws {
+        try Task.checkCancellation()
+        await acquire()
+        defer { finishOperation() }
+        try Task.checkCancellation()
+
+        let update = try files.update(for: model)
+        guard let staged = update.stagedRoot else { throw LocalModelError.incomplete }
+        unloadNow()
+        startPressureMonitor()
+        do {
+            let candidate = try await loader.load(
+                model, from: URL(fileURLWithPath: staged),
+                drafter: update.stagedDrafter.map(URL.init(fileURLWithPath:))
+            )
+            if model == ResultPolishing.model {
+                try await ResultPolishing.verify(candidate)
+            } else {
+                let system = Translator.systemPrompt(pair: EngineProbe.samplePair)
+                let prompt = model.preparedPrompt(system: system, text: EngineProbe.sample)
+                let answer = try await candidate.complete(prompt.prompt, head: prompt.head, maxTokens: prompt.maxTokens)
+                guard EngineProbe.translationHealth(try Translator.cleaned(answer)) == .working else {
+                    throw LocalModelError.incomplete
+                }
+            }
+            try Task.checkCancellation()
+            try files.activate(model)
+            loaded = (model, candidate)
+        } catch {
+            loader.release()
+            throw error
+        }
+        cleanUp(model)
+    }
+
+    func retryCleanup(_ model: LocalModel) async {
+        await acquire()
+        defer { finishOperation() }
+        cleanUp(model)
+    }
+
+    private func cleanUp(_ model: LocalModel) {
+        do {
+            try files.cleanUp(model)
+        } catch {
+            log.error("Could not clean up obsolete local model files: \(error, privacy: .public)")
+        }
+    }
+
     // Prepare only installed assets, without generating or sending user text.
     // This shares the same exclusive queue as a foreground run and removal.
     func prepare(model: LocalModel, systems: [String]) async throws {
@@ -104,13 +153,15 @@ actor LocalEngine {
     // A different model replaces the resident one after the preceding run drains.
     private func generator(for model: LocalModel) async throws -> any LocalGenerating {
         guard model.fits(physicalMemory: physicalMemory) else { throw LocalModelError.insufficientMemory(model) }
-        guard files.isInstalled(model) else { throw LocalModelError.notDownloaded(model) }
+        guard let installation = files.installedInfo(for: model) else { throw LocalModelError.notDownloaded(model) }
         if let loaded, loaded.model == model { return loaded.generator }
         unloadNow()
         startPressureMonitor()
         let started = ContinuousClock.now
-        let generator = try await loader.load(model, from: files.root(for: model),
-                                              drafter: files.drafterRoot(for: model))
+        let generator = try await loader.load(
+            model, from: URL(fileURLWithPath: installation.root),
+            drafter: installation.drafterRoot.map(URL.init(fileURLWithPath:))
+        )
         try Task.checkCancellation()
         let elapsed = started.duration(to: .now)
         log.notice("Local model \(model.rawValue, privacy: .public) loaded in \(elapsed, privacy: .public)")

@@ -49,8 +49,23 @@ final class LocalModelDownloads {
         task == nil && !removing.contains(model) && fits(model) && (verify || state(of: model) != .ready)
     }
 
+    func resumeUpdates() {
+        Task {
+            for model in LocalModel.allCases {
+                await task?.run.value
+                guard let update = try? files.update(for: model) else { continue }
+                if update.pending {
+                    download(model, verify: true)
+                } else {
+                    await LocalEngine.shared.retryCleanup(model)
+                }
+            }
+        }
+    }
+
     func download(_ model: LocalModel, verify: Bool = false) {
         guard canDownload(model, verify: verify) else { return }
+        let needsActivation = model == ResultPolishing.model || (try? files.update(for: model).pending) == true
         states[model] = .downloading(0)
         log.notice("Local model \(model.rawValue, privacy: .public) download started")
         let run = Task {
@@ -61,13 +76,17 @@ final class LocalModelDownloads {
                         self.states[model] = .downloading(fraction)
                     }
                 }
+                if needsActivation {
+                    try await LocalEngine.shared.activateDownloadedModel(model)
+                }
                 states[model] = .ready
                 didDownload(model)
                 log.notice("Local model \(model.rawValue, privacy: .public) downloaded and verified")
             } catch let error where error is CancellationError || Task.isCancelled {
-                states[model] = .notDownloaded
+                states[model] = needsActivation && files.isInstalled(model) ? .ready : .notDownloaded
             } catch {
-                states[model] = .failed(error.localizedDescription)
+                let workingCopy = needsActivation && files.isInstalled(model)
+                states[model] = workingCopy ? .ready : .failed(error.localizedDescription)
                 log.error("Local model \(model.rawValue, privacy: .public) download failed: \(error, privacy: .public)")
             }
             task = nil

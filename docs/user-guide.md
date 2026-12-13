@@ -154,7 +154,10 @@ immediately.
   The switch starts off. The model runs on your Mac with any translation engine.
   The activity indicator shows **Polishing** during the second pass.
   If the pass fails or changes detected numbers, links or language, the app uses
-  the first result. Turn the switch off to remove the download in **Manage Models…**.
+  the first result. App releases that include a new model revision update an
+  existing download in the background. The previous revision remains available
+  until the new one passes a check, then the app frees its disk space. Turn the
+  switch off to remove the download in **Manage Models…**.
 - **Manage Models…** (Translation and Dictation): the same model list shows every
   available model, its download size, the selected model, download progress and
   Download / Cancel / Remove Download actions. Closing the list keeps downloads
@@ -162,6 +165,8 @@ immediately.
   another model first. For speech models, you can also turn off dictation;
   other downloaded models remain available. Speech
   files can be downloaded without enabling dictation or granting microphone access.
+  Installed models update in the background when an app release includes
+  newer revisions. The previous files are removed after a successful switch.
 - **Launch at login**: start the app automatically when you log in.
 - **Updates**: current version, automatic daily checks on or off, and a "Check
   for Updates…" button.

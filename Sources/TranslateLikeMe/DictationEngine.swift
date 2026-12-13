@@ -81,6 +81,7 @@ actor DictationEngine: DictationRecognizing {
     var loadedModel: DictationModel? { runtime?.model }
     private var speechDetector: DictationSpeechDetector?
     private var working = false
+    private var verifiedUpdate: (runtime: Runtime, detector: DictationSpeechDetector)?
 
     func prepare(
         model: DictationModel = .turbo,
@@ -109,21 +110,21 @@ actor DictationEngine: DictationRecognizing {
         )
         try Task.checkCancellation()
         let detector = try DictationSpeechDetector(directory: prepared.detector)
-        try await loadRuntime(model: model, root: prepared.root, tokenizer: prepared.tokenizer)
+        runtime = try await loadRuntime(model: model, folder: prepared.folder, tokenizer: prepared.tokenizer)
         speechDetector = detector
     }
 
-    private func loadRuntime(model: DictationModel, root: URL, tokenizer: URL?) async throws {
+    private func loadRuntime(model: DictationModel, folder: URL, tokenizer: URL?) async throws -> Runtime {
         let loaded: Runtime
         switch model {
         case .fluidSpeechPro:
-            loaded = .fluidSpeech(try await DictationFluidSpeech(root: root))
+            loaded = .fluidSpeech(try await DictationFluidSpeech(root: folder))
         case .qwen3ASR:
-            loaded = .qwen(try await DictationQwen(root: root))
+            loaded = .qwen(try await DictationQwen(root: folder))
         case .turbo:
             guard let tokenizer else { throw DictationError.notReady }
             let kit = try await WhisperKit(WhisperKitConfig(
-                modelFolder: root.appendingPathComponent(model.variant).path,
+                modelFolder: folder.path,
                 tokenizerFolder: tokenizer,
                 computeOptions: ModelComputeOptions(
                     audioEncoderCompute: .cpuAndNeuralEngine,
@@ -137,7 +138,7 @@ actor DictationEngine: DictationRecognizing {
             await unload(loaded)
             throw error
         }
-        runtime = loaded
+        return loaded
     }
 
     private static func validateAndNormalize(_ rawSamples: [Float]) throws -> [Float]? {
@@ -344,6 +345,61 @@ actor DictationEngine: DictationRecognizing {
         case .qwen(let qwen): await qwen.unload()
         case nil: break
         }
+    }
+}
+
+extension DictationEngine {
+    func withVerifiedUpdate(
+        _ model: DictationModel, staged: DictationModelFiles.PreparedSnapshots,
+        activate: @MainActor @Sendable () async throws -> Void
+    ) async throws {
+        try await verifyUpdate(model, staged: staged)
+        do {
+            try await activate()
+        } catch {
+            await discardVerifiedUpdate()
+            throw error
+        }
+    }
+
+    private func verifyUpdate(_ model: DictationModel, staged: DictationModelFiles.PreparedSnapshots) async throws {
+        let detector = try DictationSpeechDetector(directory: staged.detector)
+        let candidate = try await loadRuntime(model: model, folder: staged.folder, tokenizer: staged.tokenizer)
+        do {
+            let silence = [Float](repeating: 0, count: 16_000)
+            _ = try detector.detectSpeech(in: silence)
+            _ = try await recognize(
+                silence, runtime: candidate, isShortUtterance: true, contextTask: nil, vocabulary: .empty
+            )
+            try Task.checkCancellation()
+            verifiedUpdate = (candidate, detector)
+        } catch {
+            await unload(candidate)
+            throw error
+        }
+    }
+
+    func commitUpdate(_ model: DictationModel, files: DictationModelFiles) async throws {
+        guard !working, let candidate = verifiedUpdate, candidate.runtime.model == model else {
+            throw DictationError.notReady
+        }
+        try Task.checkCancellation()
+        try files.activateUpdate(model)
+        verifiedUpdate = nil
+        if loadedModel == model {
+            let previous = runtime
+            runtime = candidate.runtime
+            speechDetector = candidate.detector
+            await unload(previous)
+        } else {
+            await unload(candidate.runtime)
+        }
+    }
+
+    private func discardVerifiedUpdate() async {
+        let candidate = verifiedUpdate
+        verifiedUpdate = nil
+        await unload(candidate?.runtime)
     }
 }
 

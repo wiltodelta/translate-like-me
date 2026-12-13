@@ -100,7 +100,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func restoreLocalModels(preview: String?) {
         if preview != "settings" { DictationController.shared.restore() }
-        if preview == nil { LocalPreparation.refreshSelected() }
+        if preview == nil {
+            LocalPreparation.refreshSelected()
+            LocalModelDownloads.shared.resumeUpdates()
+            DictationModelDownloads.shared.resumeUpdates(controller: .shared)
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

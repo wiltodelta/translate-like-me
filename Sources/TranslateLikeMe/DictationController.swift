@@ -101,6 +101,28 @@ final class DictationController {
         if !enabled { await engine.unload() }
     }
 
+    func activateUpdate(
+        _ model: DictationModel, staged: DictationModelFiles.PreparedSnapshots, files: DictationModelFiles
+    ) async throws {
+        guard let engine = engine as? DictationEngine else { throw DictationError.notReady }
+        try await engine.withVerifiedUpdate(model, staged: staged) { [self] in
+            while isActive || operation != nil {
+                if let operation { await operation.value } else { try await sleep(.milliseconds(250)) }
+                try Task.checkCancellation()
+            }
+            try Task.checkCancellation()
+            let previous = modelRelease
+            let activation = Task {
+                await previous?.value
+                try await engine.commitUpdate(model, files: files)
+            }
+            // A new capture may start while the old runtime drains. Its
+            // warmup waits here before it can access the new installation.
+            modelRelease = Task { _ = await activation.result }
+            try await activation.value
+        }
+    }
+
     func restore() { if enabled { prepare() } }
 
     // Sleep can leave the prepared input bound to a stale device.

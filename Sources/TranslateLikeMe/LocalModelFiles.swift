@@ -38,8 +38,13 @@ struct LocalModelFiles: Sendable {
         info(for: model)?.drafterRoot.map { URL(fileURLWithPath: $0) }
     }
 
+    func installedInfo(for model: LocalModel) -> LocalModelInfoDTO? {
+        guard let info = info(for: model), info.isInstalled else { return nil }
+        return info
+    }
+
     func isInstalled(_ model: LocalModel) -> Bool {
-        info(for: model)?.isInstalled ?? false
+        installedInfo(for: model) != nil
     }
 
     func remainingBytes(_ model: LocalModel) -> Int64 {
@@ -51,8 +56,7 @@ struct LocalModelFiles: Sendable {
             let ok: Bool?
             let localModelError: RustLocalModelErrorDTO?
         }
-        var params: [String: Any] = ["model": model.rawValue]
-        if let base { params["base"] = base.path }
+        var params = params(for: model)
         if let availableStorage {
             let probe = base ?? FileManager.default.temporaryDirectory
             params["availableStorageOverride"] = try availableStorage(probe)
@@ -67,10 +71,32 @@ struct LocalModelFiles: Sendable {
         }
     }
 
-    func remove(_ model: LocalModel) throws {
+    struct Update: Decodable, Sendable {
+        let pending: Bool
+        let stagedRoot: String?
+        let stagedDrafter: String?
+    }
+
+    func update(for model: LocalModel) throws -> Update {
+        try FFIBridge.callDict("localModels.update", params(for: model))
+    }
+
+    func activate(_ model: LocalModel) throws {
+        try FFIBridge.callVoid("localModels.activate", params(for: model))
+    }
+
+    func cleanUp(_ model: LocalModel) throws {
+        try FFIBridge.callVoid("localModels.cleanUp", params(for: model))
+    }
+
+    private func params(for model: LocalModel) -> [String: Any] {
         var params: [String: Any] = ["model": model.rawValue]
         if let base { params["base"] = base.path }
-        try FFIBridge.callVoid("localModels.remove", params)
+        return params
+    }
+
+    func remove(_ model: LocalModel) throws {
+        try FFIBridge.callVoid("localModels.remove", params(for: model))
     }
 }
 

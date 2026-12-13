@@ -22,6 +22,18 @@ or Cancel action. After it is ready, Manage Models opens the single-model sheet.
 Turn off result polishing to remove the download. The manager rechecks the
 switch when removal is confirmed.
 
+When a release pins a newer revision of an installed translation, polishing
+or speech model, the app downloads it in the background at launch. The active
+revision stays available while the new snapshot downloads and needs room on
+disk alongside it. Gemma 4 12B and its drafter switch as one unit. Speech
+snapshots include the tokenizer and speech detector they were tested with.
+The engine checks the new snapshot with a synthetic inference and switches
+between operations. Dictation can keep using its current revision during the
+check. Interrupting an update leaves the
+active revision available. The next launch retries a pending update or
+unfinished cleanup. Removing a model also removes its pending download.
+Shared legacy speech detector files stay available for other installations.
+
 Both managers protect the selected model while its feature is enabled. For
 Translation, choose another local model before removing its download. For
 Dictation, choose another speech model or disable dictation first. Translation

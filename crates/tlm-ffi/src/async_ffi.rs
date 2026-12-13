@@ -190,18 +190,24 @@ fn run_async_method(
                 };
             }
             let storage_override = params.get("availableStorageOverride").and_then(Value::as_i64);
-            match files.prepare_all(
-                model,
-                download,
-                storage_override,
-                &hub,
-                Some(cancel),
-                &emit_progress,
-            ) {
-                Ok((root, tokenizer, detector)) => Ok(json!({
-                    "root": root.to_string_lossy(),
-                    "tokenizer": tokenizer.map(|t| t.to_string_lossy().into_owned()),
-                    "detector": detector.to_string_lossy(),
+            let prepared = if component == "update" {
+                files.stage_update(model, storage_override, &hub, Some(cancel), &emit_progress)
+            } else {
+                files.prepare_installed(
+                    model,
+                    download,
+                    storage_override,
+                    &hub,
+                    Some(cancel),
+                    &emit_progress,
+                )
+            };
+            match prepared {
+                Ok(paths) => Ok(json!({
+                    "root": paths.root.to_string_lossy(),
+                    "folder": paths.folder.to_string_lossy(),
+                    "tokenizer": paths.tokenizer.map(|t| t.to_string_lossy().into_owned()),
+                    "detector": paths.detector.to_string_lossy(),
                 })),
                 Err(err) => Ok(prepare_err_json(err)),
             }

@@ -225,7 +225,8 @@ Read before editing this domain.
   `ModelManagementView`. General settings uses the same download manager for the
   optional RAIW pass after Translation or Rewrite. `ResultPolishing` runs through
   the shared local engine before delivery. File ownership and model managers:
-  `docs/model-management.md`.
+  `docs/model-management.md`. Background updates stage the app's pinned revisions,
+  verify them through the engine, and retire old files after an atomic switch.
   `EngineStatus` checks the model's memory minimum before calling a verified download ready
   (`LocalModelFiles`: a marker
   and exact sizes; hashes are checked once, after downloading). The engine

@@ -8,6 +8,7 @@ final class DictationModelDownloads {
     static let shared = DictationModelDownloads()
     private(set) var states: [DictationModel: ModelDownloadState] = [:]
     @ObservationIgnored private var task: (model: DictationModel, run: Task<Void, Never>)?
+    @ObservationIgnored private var updating: DictationModel?
     @ObservationIgnored private let files: DictationModelFiles
 
     init(files: DictationModelFiles = .live) { self.files = files }
@@ -24,8 +25,35 @@ final class DictationModelDownloads {
     func waitUntilIdle() async { await task?.run.value }
     func cancel() { task?.run.cancel() }
 
+    func resumeUpdates(controller: DictationController) {
+        Task {
+            for model in DictationModel.allCases {
+                await waitUntilIdle()
+                guard files.updatePending(model) else {
+                    do { try files.cleanUpUpdate(model) } catch { logUpdateError(error) }
+                    continue
+                }
+                updating = model
+                do {
+                    let staged = try await files.prepareSnapshots(
+                        model: model, download: true, stagingUpdate: true
+                    ) { _ in }
+                    try await controller.activateUpdate(model, staged: staged, files: files)
+                    try files.cleanUpUpdate(model)
+                } catch { logUpdateError(error) }
+                updating = nil
+                refresh()
+            }
+        }
+    }
+
+    private func logUpdateError(_ error: Error) {
+        Logger.app("dictation").error("Speech model update failed: \(error, privacy: .public)")
+    }
+
     func download(_ model: DictationModel, controller: DictationController) {
-        guard !isBusy, controller.operation == nil, !controller.isActive, controller.phase != .preparing else { return }
+        guard !isBusy, updating != model, controller.operation == nil, !controller.isActive,
+              controller.phase != .preparing else { return }
         states[model] = .downloading(0)
         let files = files
         let run = Task {
@@ -49,8 +77,8 @@ final class DictationModelDownloads {
     }
 
     func remove(_ model: DictationModel, controller: DictationController) {
-        guard !isBusy, controller.operation == nil, !controller.isActive, controller.phase != .preparing,
-              !controller.enabled || controller.model != model else { return }
+        guard !isBusy, updating != model, controller.operation == nil, !controller.isActive,
+              controller.phase != .preparing, !controller.enabled || controller.model != model else { return }
         states[model] = .removing
         let files = files
         let run = Task {
@@ -70,6 +98,7 @@ final class DictationModelDownloads {
 
 struct DictationPreparedPaths: Decodable, Sendable {
     let root: String?
+    let folder: String?
     let tokenizer: String?
     let detector: String?
     let dictationError: String?
@@ -101,7 +130,7 @@ struct DictationModelFiles: Sendable {
     }
 
     struct PreparedSnapshots: Sendable {
-        let root: URL
+        let folder: URL
         let tokenizer: URL?
         let detector: URL
     }
@@ -110,13 +139,12 @@ struct DictationModelFiles: Sendable {
         model: DictationModel,
         download: Bool,
         availableStorageOverride: Int64? = nil,
+        stagingUpdate: Bool = false,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> PreparedSnapshots {
-        var params: [String: Any] = [
-            "model": model.rawValue,
-            "download": download
-        ]
-        if let base { params["base"] = base.path }
+        var params = params(for: model)
+        params["download"] = download
+        params["component"] = stagingUpdate ? "update" : "all"
         if let availableStorageOverride { params["availableStorageOverride"] = availableStorageOverride }
         let reply: DictationPreparedPaths = try await FFIBridge.callAsyncDict(
             "dictationModels.prepareSnapshots",
@@ -126,11 +154,11 @@ struct DictationModelFiles: Sendable {
         if let err = reply.dictationError {
             throw DictationError.fromRustCode(err, detail: reply.dictationErrorDetail)
         }
-        guard let rootPath = reply.root, let detPath = reply.detector else {
+        guard let folder = reply.folder, let detPath = reply.detector else {
             throw DictationError.notReady
         }
         return PreparedSnapshots(
-            root: URL(fileURLWithPath: rootPath),
+            folder: URL(fileURLWithPath: folder),
             tokenizer: reply.tokenizer.map { URL(fileURLWithPath: $0) },
             detector: URL(fileURLWithPath: detPath)
         )
@@ -140,9 +168,27 @@ struct DictationModelFiles: Sendable {
         _ = try await prepareSnapshots(model: model, download: true, progress: progress)
     }
 
-    func remove(_ model: DictationModel) throws {
+    func updatePending(_ model: DictationModel) -> Bool {
+        struct Reply: Decodable { let pending: Bool }
+        let reply: Reply? = try? FFIBridge.callDict("dictationModels.updatePending", params(for: model))
+        return reply?.pending ?? false
+    }
+
+    func activateUpdate(_ model: DictationModel) throws {
+        try FFIBridge.callVoid("dictationModels.activateUpdate", params(for: model))
+    }
+
+    func cleanUpUpdate(_ model: DictationModel) throws {
+        try FFIBridge.callVoid("dictationModels.cleanUpUpdate", params(for: model))
+    }
+
+    private func params(for model: DictationModel) -> [String: Any] {
         var params: [String: Any] = ["model": model.rawValue]
         if let base { params["base"] = base.path }
-        try FFIBridge.callVoid("dictationModels.remove", params)
+        return params
+    }
+
+    func remove(_ model: DictationModel) throws {
+        try FFIBridge.callVoid("dictationModels.remove", params(for: model))
     }
 }

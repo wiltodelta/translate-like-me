@@ -1,7 +1,10 @@
 pub mod dictation_files;
 pub mod dictation_model;
+mod dictation_updates;
 pub mod hub;
 pub mod local_model;
+mod local_model_updates;
+mod revision_store;
 pub mod snapshot;
 
 pub use dictation_files::{DictationModelFiles, DictationPrepareError};

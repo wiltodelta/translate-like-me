@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tlm_platform::{application_support_dir, system_free_size};
@@ -254,36 +254,12 @@ impl DictationModelFiles {
     }
 
     pub fn remove(&self, model: DictationModel) -> Result<(), String> {
-        let mut targets = vec![self.folder_for(model)];
-        if !model.variant().is_empty() {
-            targets.push(
-                self.root_for(model)
-                    .join(".cache/huggingface/download")
-                    .join(model.variant()),
-            );
-        }
-        if let Some(tok_root) = self.tokenizer_root(model) {
-            targets.push(tok_root);
-        }
-        for t in targets {
-            remove_if_exists(&t)?;
-        }
-        Ok(())
+        self.remove_model_revisions(model)?;
+        self.remove_legacy_files(model)
     }
 }
 
-fn remove_if_exists(path: &Path) -> Result<(), String> {
-    if !path.exists() {
-        return Ok(());
-    }
-    if path.is_dir() {
-        std::fs::remove_dir_all(path).map_err(|e| e.to_string())
-    } else {
-        std::fs::remove_file(path).map_err(|e| e.to_string())
-    }
-}
-
-fn map_snapshot_err(err: SnapshotError) -> DictationPrepareError {
+pub(super) fn map_snapshot_err(err: SnapshotError) -> DictationPrepareError {
     match err {
         SnapshotError::Cancelled => DictationError::Cancelled.into(),
         SnapshotError::Incomplete => {

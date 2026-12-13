@@ -52,6 +52,17 @@ enum ResultPolishing {
         }
     }
 
+    static func verify(_ candidate: any LocalGenerating) async throws {
+        let model = Self.model
+        let input = "The meeting starts at 10."
+        let prompt = model.preparedPrompt(system: system, text: input)
+        let response = try await candidate.complete(prompt.prompt, head: prompt.head, maxTokens: prompt.maxTokens)
+        let cleaned = try Translator.cleaned(response)
+        guard protectedLiterals(in: cleaned) == protectedLiterals(in: input) else {
+            throw LocalModelError.incomplete
+        }
+    }
+
     private static func generate(_ text: String) async throws -> String {
         try await LocalEngine.shared.complete(system: system, text: text, model: model)
     }

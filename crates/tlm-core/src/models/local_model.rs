@@ -93,7 +93,7 @@ impl LocalModel {
         match self {
             Self::Gemma4Model12B => "73bcf09092aa277861d5a191b989b666f7f32e8f",
             Self::Gemma4E2B => "238767527555cb75a05732a84dff5d6ba0dd6809",
-            Self::RaiwTextRewriter9B => "f97246c3a914487130fff976503ee144f403bfb9",
+            Self::RaiwTextRewriter9B => "c93f0abd96712fc33cfa9d117a21cfa788f8ae1e",
         }
     }
 
@@ -252,7 +252,7 @@ pub type AvailableStorageFn = Arc<dyn Fn(&Path) -> Option<i64> + Send + Sync>;
 #[derive(Clone)]
 pub struct LocalModelFiles {
     pub base: PathBuf,
-    storage_fn: AvailableStorageFn,
+    pub(super) storage_fn: AvailableStorageFn,
 }
 
 impl LocalModelFiles {
@@ -274,10 +274,27 @@ impl LocalModelFiles {
     }
 
     pub fn root_for(&self, model: LocalModel) -> PathBuf {
-        local_repo_location(&self.base, model.repository())
+        if let Some((root, _)) = self
+            .active_model_roots(model)
+            .or_else(|| self.legacy_model_roots(model))
+        {
+            return root;
+        }
+        let base = if model == LocalModel::RaiwTextRewriter9B && !self.legacy_model(model) {
+            self.staged_model(model).base
+        } else {
+            self.base.clone()
+        };
+        local_repo_location(&base, model.repository())
     }
 
     pub fn drafter_root_for(&self, model: LocalModel) -> Option<PathBuf> {
+        if let Some((_, drafter)) = self
+            .active_model_roots(model)
+            .or_else(|| self.legacy_model_roots(model))
+        {
+            return drafter;
+        }
         model.drafter().map(|d| self.root_of(&d))
     }
 
@@ -301,21 +318,43 @@ impl LocalModelFiles {
     }
 
     pub fn is_installed(&self, model: LocalModel) -> bool {
-        let Ok(marker_text) = std::fs::read_to_string(self.marker_for(model)) else {
+        self.active_model_roots(model).is_some()
+            || self.legacy_model(model)
+            || (model != LocalModel::RaiwTextRewriter9B && self.is_verified(model))
+    }
+
+    pub(super) fn is_verified(&self, model: LocalModel) -> bool {
+        self.matches_manifest(model, &model.repositories())
+    }
+
+    pub(super) fn matches_manifest(&self, model: LocalModel, parts: &[LocalModelRepository]) -> bool {
+        let Ok(marker) = std::fs::read_to_string(self.marker_for(model)) else {
             return false;
         };
-        if marker_text != Self::verified_revisions(model) {
-            return false;
-        }
-        model.repositories().into_iter().all(|part| {
-            let root = self.root_of(&part);
-            part.files
-                .iter()
-                .all(|(name, bytes)| Self::has_exact_file(&root, name, *bytes))
-        })
+        let revisions = parts.iter().map(|part| part.revision.as_str());
+        marker.lines().eq(revisions)
+            && parts.iter().all(|part| {
+                let root = self.root_of(part);
+                part.files
+                    .iter()
+                    .all(|(name, bytes)| Self::has_exact_file(&root, name, *bytes))
+            })
+    }
+
+    fn uses_versioned_download(&self, model: LocalModel) -> bool {
+        model == LocalModel::RaiwTextRewriter9B
+            || self.active_model_roots(model).is_some()
+            || self.model_update_pending(model)
     }
 
     pub fn remaining_bytes(&self, model: LocalModel) -> i64 {
+        if self.uses_versioned_download(model) {
+            return self.staged_model(model).remaining_snapshot_bytes(model);
+        }
+        self.remaining_snapshot_bytes(model)
+    }
+
+    fn remaining_snapshot_bytes(&self, model: LocalModel) -> i64 {
         model
             .repositories()
             .into_iter()
@@ -340,12 +379,30 @@ impl LocalModelFiles {
         model: LocalModel,
         hub: &HubClient<'_>,
         cancel: Option<&AtomicBool>,
+        progress: impl FnMut(f64),
+    ) -> Result<(), LocalModelError> {
+        if self.uses_versioned_download(model) {
+            if self.staged_model_roots(model).is_some() {
+                return Ok(());
+            }
+            return self
+                .staged_model(model)
+                .download_snapshot(model, hub, cancel, progress);
+        }
+        self.download_snapshot(model, hub, cancel, progress)
+    }
+
+    fn download_snapshot(
+        &self,
+        model: LocalModel,
+        hub: &HubClient<'_>,
+        cancel: Option<&AtomicBool>,
         mut progress: impl FnMut(f64),
     ) -> Result<(), LocalModelError> {
         std::fs::create_dir_all(&self.base).map_err(|e| LocalModelError::DownloadFailed {
             message: e.to_string(),
         })?;
-        let needed = self.remaining_bytes(model);
+        let needed = self.remaining_snapshot_bytes(model);
         let avail = (self.storage_fn)(&self.base).ok_or(LocalModelError::DownloadFailed {
             message: "Could not query free disk space.".into(),
         })?;
@@ -403,22 +460,20 @@ impl LocalModelFiles {
             done += part.files.iter().map(|(_, b)| *b).sum::<i64>();
         }
 
-        std::fs::write(self.marker_for(model), Self::verified_revisions(model)).map_err(|e| {
-            LocalModelError::DownloadFailed {
+        let manifest =
+            serde_json::to_vec(&model.repositories()).map_err(|error| LocalModelError::DownloadFailed {
+                message: error.to_string(),
+            })?;
+        std::fs::write(self.legacy_manifest_path(model), manifest)
+            .and_then(|()| std::fs::write(self.marker_for(model), Self::verified_revisions(model)))
+            .map_err(|e| LocalModelError::DownloadFailed {
                 message: e.to_string(),
-            }
-        })?;
+            })?;
         Ok(())
     }
 
     pub fn remove(&self, model: LocalModel) -> Result<(), String> {
-        let _ = std::fs::remove_file(self.marker_for(model));
-        for part in model.repositories() {
-            let root = self.root_of(&part);
-            if root.exists() {
-                std::fs::remove_dir_all(&root).map_err(|e| e.to_string())?;
-            }
-        }
-        Ok(())
+        self.remove_model_revisions(model)?;
+        self.remove_legacy_model(model)
     }
 }

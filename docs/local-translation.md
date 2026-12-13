@@ -50,7 +50,9 @@ the license.
 is a separate download in Settings > General. The pinned snapshot and
 memory requirement are in the Rust local model catalog. It loads through
 the same Swift MLX runtime, using the Qwen ChatML format with thinking closed
-and the sampling settings from the model card.
+and the sampling settings from the model card. Updates follow the revision
+pinned by the app release. See [Model management](model-management.md) for
+activation and cleanup.
 
 When enabled, the rewriter gets the completed translation or Rewrite output,
 including results from CLI providers. The local engine keeps one text model

@@ -125,6 +125,32 @@ fn dispatch_inner(method: &str, params: &Value) -> Result<Option<Value>, String>
             let text = params.get("text").and_then(Value::as_str).unwrap_or("");
             Ok(json!({ "text": LocalModel::removing_control_tokens(text) }))
         }
+        "localModels.update" | "localModels.activate" | "localModels.cleanUp" => {
+            let model = params
+                .get("model")
+                .and_then(Value::as_str)
+                .and_then(LocalModel::parse)
+                .ok_or("Invalid local model")?;
+            let files = local_files_from(params);
+            match method {
+                "localModels.activate" => {
+                    files.activate_model(model)?;
+                    Ok(json!({"ok": true}))
+                }
+                "localModels.cleanUp" => {
+                    files.clean_up_model(model)?;
+                    Ok(json!({"ok": true}))
+                }
+                _ => {
+                    let staged = files.staged_model_roots(model);
+                    Ok(json!({
+                        "pending": files.model_update_pending(model),
+                        "stagedRoot": staged.as_ref().map(|part| &part.0),
+                        "stagedDrafter": staged.as_ref().and_then(|part| part.1.as_ref()),
+                    }))
+                }
+            }
+        }
         "localModels.remove" => {
             let m_raw = params
                 .get("model")
@@ -135,6 +161,27 @@ fn dispatch_inner(method: &str, params: &Value) -> Result<Option<Value>, String>
             files.remove(m)?;
             Ok(json!({ "ok": true }))
         }
+        "dictationModels.updatePending"
+        | "dictationModels.activateUpdate"
+        | "dictationModels.cleanUpUpdate" => {
+            let model = params
+                .get("model")
+                .and_then(Value::as_str)
+                .and_then(DictationModel::parse)
+                .ok_or("Invalid dictation model")?;
+            let files = dictation_files_from(params);
+            match method {
+                "dictationModels.activateUpdate" => {
+                    files.activate_update(model)?;
+                    Ok(json!({"ok": true}))
+                }
+                "dictationModels.cleanUpUpdate" => {
+                    files.clean_up_update(model)?;
+                    Ok(json!({"ok": true}))
+                }
+                _ => Ok(json!({"pending": files.update_pending(model)})),
+            }
+        }
         "dictationModels.info" => {
             let m_raw = params.get("model").and_then(Value::as_str).unwrap_or("turbo");
             let m = DictationModel::parse(m_raw).ok_or("Invalid dictation model")?;
@@ -143,13 +190,28 @@ fn dispatch_inner(method: &str, params: &Value) -> Result<Option<Value>, String>
                 (false, String::new(), String::new(), None, String::new())
             } else {
                 let files = dictation_files_from(params);
-                (
-                    files.is_downloaded(m),
-                    files.root_for(m).to_string_lossy().into_owned(),
-                    files.folder_for(m).to_string_lossy().into_owned(),
-                    files.tokenizer_root(m).map(|p| p.to_string_lossy().into_owned()),
-                    files.detector_root().to_string_lossy().into_owned(),
-                )
+                if let Some(paths) = files.installed_paths(m) {
+                    (
+                        true,
+                        paths.root.to_string_lossy().into_owned(),
+                        paths.folder.to_string_lossy().into_owned(),
+                        paths.tokenizer.map(|p| p.to_string_lossy().into_owned()),
+                        paths
+                            .detector
+                            .parent()
+                            .unwrap_or(&paths.detector)
+                            .to_string_lossy()
+                            .into_owned(),
+                    )
+                } else {
+                    (
+                        files.is_downloaded(m),
+                        files.root_for(m).to_string_lossy().into_owned(),
+                        files.folder_for(m).to_string_lossy().into_owned(),
+                        files.tokenizer_root(m).map(|p| p.to_string_lossy().into_owned()),
+                        files.detector_root().to_string_lossy().into_owned(),
+                    )
+                }
             };
             Ok(json!({
                 "title": m.title(),
