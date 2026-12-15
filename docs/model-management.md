@@ -27,10 +27,11 @@ or speech model, the app downloads it in the background at launch. The active
 revision stays available while the new snapshot downloads and needs room on
 disk alongside it. Gemma 4 12B and its drafter switch as one unit. Speech
 snapshots include the tokenizer and speech detector they were tested with.
-The engine checks the new snapshot with a synthetic inference and switches
+For translation and polishing, the status changes to Checking while the app
+verifies the files and runs a synthetic inference. The engine then switches
 between operations. Dictation can keep using its current revision during the
-check. Interrupting an update leaves the
-active revision available. The next launch retries a pending update or
+check. Interrupting an update leaves the active revision available.
+The next launch retries a pending update or
 unfinished cleanup. Removing a model also removes its pending download.
 Shared legacy speech detector files stay available for other installations.
 

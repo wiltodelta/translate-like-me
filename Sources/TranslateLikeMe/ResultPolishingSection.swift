@@ -37,7 +37,8 @@ struct ResultPolishingSection: View {
 
     @ViewBuilder private var modelRow: some View {
         let state = downloads.state(of: model)
-        if case .downloading = state {
+        switch state {
+        case .downloading, .checking:
             VStack(alignment: .leading, spacing: 6) {
                 Text(model.title)
                 HStack(spacing: 10) {
@@ -47,7 +48,7 @@ struct ResultPolishingSection: View {
                         .accessibilityIdentifier("cancel-result-polishing-download")
                 }
             }
-        } else {
+        default:
             LabeledContent {
                 downloadControls(state)
             } label: {
@@ -70,7 +71,7 @@ struct ResultPolishingSection: View {
         case .ready:
             Button("Manage Models…") { managingModel = true }
                 .accessibilityIdentifier("manage-result-polishing-model")
-        case .downloading, .preparing, .removing:
+        case .downloading, .checking, .preparing, .removing:
             EmptyView()
         }
     }

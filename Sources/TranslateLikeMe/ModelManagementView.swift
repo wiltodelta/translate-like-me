@@ -98,7 +98,7 @@ struct ModelManagementView<Model: Identifiable>: View {
                 .accessibilityIdentifier("remove-\(model.id)")
                 .disabled(!canRemove(model))
                 .accessibilityLabel(Text("\(String(localized: "Remove Download")): \(name(model))"))
-        case .downloading:
+        case .downloading, .checking:
             Button("Cancel", action: cancel)
                 .accessibilityLabel(Text("\(String(localized: "Cancel")): \(name(model))"))
         case .removing, .preparing:
@@ -113,6 +113,7 @@ struct ModelManagementView<Model: Identifiable>: View {
 enum ModelDownloadState: Equatable {
     case notDownloaded
     case downloading(Double)
+    case checking
     case ready
     case removing
     case preparing(Double)
@@ -130,9 +131,10 @@ struct ModelDownloadStatus: View {
             case .removing: Text("Removing…")
             case .preparing(let fraction): ProgressView("Preparing…", value: fraction)
             case .failed(let message): Text(message).fixedSize(horizontal: false, vertical: true)
+            case .downloading(1), .checking: ProgressView("Checking…")
             case .downloading(let fraction):
                 ProgressView(value: fraction) {
-                    Text("Downloading… \(fraction.formatted(.percent.precision(.fractionLength(0))))",
+                    Text("Downloading… \(min(fraction, 0.99).formatted(.percent.precision(.fractionLength(0))))",
                          comment: "The placeholder is a percentage")
                 }
             }

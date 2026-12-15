@@ -89,6 +89,7 @@ fn dispatch_inner(method: &str, params: &Value) -> Result<Option<Value>, String>
                 "downloadBytes": m.download_bytes(),
                 "loadsThroughVlm": m.loads_through_vlm(),
                 "minimumMemory": m.minimum_memory(),
+                "installedMinimumMemory": LocalModelFiles::installed_minimum_memory(m, std::path::Path::new(&root_str)),
                 "fits": m.fits(mem),
                 "maskedTokens": m.masked_tokens(),
                 "stopTokens": m.stop_tokens(),

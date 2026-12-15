@@ -18,6 +18,7 @@ struct LocalModelInfoDTO: Decodable, Sendable {
     let downloadBytes: Int64
     let loadsThroughVlm: Bool
     let minimumMemory: UInt64
+    let installedMinimumMemory: UInt64
     let fits: Bool
     let maskedTokens: [String]
     let stopTokens: [String]
@@ -32,9 +33,10 @@ struct LocalModelInfoDTO: Decodable, Sendable {
 enum LocalModel: String, CaseIterable, Codable, Identifiable, Sendable {
     case gemma4Model12B = "gemma-4-12b"
     case gemma4E2B = "gemma-4-e2b"
-    case raiwTextRewriter9B = "raiw-text-rewriter-9b"
+    // Existing installations keep this storage identifier across revisions.
+    case raiwTextRewriter = "raiw-text-rewriter-9b"
 
-    static let primaryModels = allCases.filter { $0 != .raiwTextRewriter9B }
+    static let primaryModels = allCases.filter { $0 != .raiwTextRewriter }
 
     struct PreparedPrompt: Decodable, Sendable {
         let prompt: String
@@ -84,7 +86,7 @@ enum LocalModel: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .gemma4Model12B: "Gemma 4 12B"
         case .gemma4E2B: "Gemma 4 E2B"
-        case .raiwTextRewriter9B: "RAIW Factual Text Rewriter 9B"
+        case .raiwTextRewriter: "RAIW Factual Text Rewriter 4B"
         }
     }
 
@@ -101,7 +103,7 @@ enum LocalModel: String, CaseIterable, Codable, Identifiable, Sendable {
                 translate a third language into the wrong one of your pair, and in Rewrite keep a detail \
                 you corrected while speaking.
                 """)
-        case .raiwTextRewriter9B:
+        case .raiwTextRewriter:
             downloadSummary
         }
     }

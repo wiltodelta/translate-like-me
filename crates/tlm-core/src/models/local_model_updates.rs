@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::local_model::{LocalModel, LocalModelFiles, LocalModelRepository};
 use super::revision_store::remove_if_present;
 
-const MODEL: LocalModel = LocalModel::RaiwTextRewriter9B;
+const MODEL: LocalModel = LocalModel::RaiwTextRewriter;
 // The flat cache predates stored manifests. Keep the last flat layout for
 // each model so a user can skip releases before migrating.
 const LEGACY_REWRITER: LegacyPart = (
@@ -63,7 +63,7 @@ fn flat_layout(model: LocalModel) -> Vec<LocalModelRepository> {
     let parts = match model {
         LocalModel::Gemma4Model12B => LEGACY_GEMMA_12B,
         LocalModel::Gemma4E2B => LEGACY_GEMMA_E2B,
-        LocalModel::RaiwTextRewriter9B => std::slice::from_ref(&LEGACY_REWRITER),
+        LocalModel::RaiwTextRewriter => std::slice::from_ref(&LEGACY_REWRITER),
     };
     parts
         .iter()
@@ -137,6 +137,13 @@ impl LocalModelFiles {
     pub(super) fn active_model_roots(&self, model: LocalModel) -> Option<(PathBuf, Option<PathBuf>)> {
         self.active_model(model)
             .map(|(files, parts)| files.roots_for(&parts))
+    }
+
+    pub fn installed_minimum_memory(model: LocalModel, root: &Path) -> u64 {
+        if model == MODEL && root.ends_with(LEGACY_REWRITER.0) {
+            return 16 << 30;
+        }
+        model.minimum_memory()
     }
 
     pub fn model_update_pending(&self, model: LocalModel) -> bool {
@@ -252,7 +259,7 @@ mod tests {
     fn rewriter_keeps_old_installation_until_activation_and_cleans_it_after_restart() {
         let fixture = Fixture(std::env::temp_dir().join(format!("tlm-rewriter-{}", uuid::Uuid::new_v4())));
         let files = LocalModelFiles::new(fixture.0.clone(), Arc::new(|_| Some(i64::MAX)));
-        let legacy = files.root_of(&MODEL.repositories()[0]);
+        let legacy = files.root_of(&flat_layout(MODEL)[0]);
         place_files(&legacy, LEGACY_REWRITER.2.iter().copied());
         fs::write(files.marker_for(MODEL), LEGACY_REWRITER.1).unwrap();
         let neighbor = files.root_for(LocalModel::Gemma4E2B);

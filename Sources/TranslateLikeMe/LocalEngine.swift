@@ -154,6 +154,9 @@ actor LocalEngine {
     private func generator(for model: LocalModel) async throws -> any LocalGenerating {
         guard model.fits(physicalMemory: physicalMemory) else { throw LocalModelError.insufficientMemory(model) }
         guard let installation = files.installedInfo(for: model) else { throw LocalModelError.notDownloaded(model) }
+        guard physicalMemory >= installation.installedMinimumMemory else {
+            throw LocalModelError.insufficientMemory(model)
+        }
         if let loaded, loaded.model == model { return loaded.generator }
         unloadNow()
         startPressureMonitor()
@@ -258,7 +261,7 @@ struct MLXLoader: LocalLoading {
                 context.configuration.extraEOSTokens = model.stopTokens
                 let tokens = context.tokenizer.encode(text: prompt, addSpecialTokens: false)
                 try Task.checkCancellation()
-                let isPolishing = model == .raiwTextRewriter9B
+                let isPolishing = model == ResultPolishing.model
                 let parameters = GenerateParameters(maxTokens: maxTokens, temperature: isPolishing ? 0.7 : 0.3,
                                                     topP: isPolishing ? 0.9 : 0.95)
                 let (cache, rest) = try heads.split(tokens, head: context.tokenizer.encode(text: head,

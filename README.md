@@ -121,7 +121,7 @@ You can keep the CLI's default model and effort settings.
 Translation and Rewrite share the selected engine. Settings explains CLI history
 retention; supported defaults and isolation limits are described in the
 [provider support guide](docs/provider-support.md).
-Optional result polishing runs RAIW Factual Text Rewriter on your Mac after either
+Optional result polishing runs RAIW Factual Text Rewriter 4B on your Mac after either
 action. Set it up in [Settings > General](docs/user-guide.md#settings).
 
 <details>

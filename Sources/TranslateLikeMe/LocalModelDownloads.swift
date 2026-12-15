@@ -77,6 +77,7 @@ final class LocalModelDownloads {
                     }
                 }
                 if needsActivation {
+                    states[model] = .checking
                     try await LocalEngine.shared.activateDownloadedModel(model)
                 }
                 states[model] = .ready
@@ -121,7 +122,7 @@ final class LocalModelDownloads {
 
     func remove(_ model: LocalModel) {
         // Recheck settings: they may have changed since confirmation opened.
-        guard model != .raiwTextRewriter9B || !Settings.resultPolishingEnabled,
+        guard model != ResultPolishing.model || !Settings.resultPolishingEnabled,
               canRemove(model, selected: Settings.localModel) else { return }
         removing.insert(model)
         states[model] = .removing

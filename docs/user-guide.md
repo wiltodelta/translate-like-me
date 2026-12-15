@@ -148,7 +148,7 @@ immediately.
   and **Effort** picker listing what the CLI itself offers; **Default** keeps
   the CLI's configured default. For **Local model**, the model with its
   download status and **Manage Models…**.
-- **Result polishing** (General): download RAIW Factual Text Rewriter 9B in this
+- **Result polishing** (General): download RAIW Factual Text Rewriter 4B in this
   section. Then turn on **Polish translations
   and rewrites** to give both results a second pass for more natural wording.
   The switch starts off. The model runs on your Mac with any translation engine.

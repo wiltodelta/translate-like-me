@@ -6,7 +6,7 @@ typealias PolishingStarted = @MainActor @Sendable () -> Void
 
 // The optional second pass sees only the completed result, on this Mac.
 enum ResultPolishing {
-    static let model = LocalModel.raiwTextRewriter9B
+    static let model = LocalModel.raiwTextRewriter
     private static let log = Logger.app("local")
     private static let supportedLanguages: Set<NLLanguage> = [
         .english, .russian, .german, .french, .spanish, .portuguese,

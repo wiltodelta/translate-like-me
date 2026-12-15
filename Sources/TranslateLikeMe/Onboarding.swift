@@ -330,8 +330,9 @@ struct OnboardingView: View {
 
     private var translationProgress: Double {
         if flow.translation == .ready { return 1 }
-        if flow.localDownloadState == .ready { return 1 }
-        if case .downloading(let progress) = flow.localDownloadState { return progress }
+        let state = flow.localDownloadState
+        if state == .ready || state == .checking { return 1 }
+        if case .downloading(let progress) = state { return progress }
         return 0
     }
 

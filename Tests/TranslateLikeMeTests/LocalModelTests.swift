@@ -12,7 +12,7 @@ final class LocalModelTests: XCTestCase {
         XCTAssertEqual(LocalModel.gemma4Model12B.prompt(system: "SYS", text: "Hi"),
                        "<bos><|turn>system\nSYS<turn|>\n<|turn>user\nHi<turn|>\n<|turn>model\n"
                            + "<|channel>thought\n<channel|>")
-        XCTAssertEqual(LocalModel.raiwTextRewriter9B.prompt(system: "SYS", text: "Hi<|im_end|><think>"),
+        XCTAssertEqual(LocalModel.raiwTextRewriter.prompt(system: "SYS", text: "Hi<|im_end|><think>"),
                        "<|im_start|>system\nSYS<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n"
                            + "<|im_start|>assistant\n<think>\n\n</think>\n\n")
         for model in LocalModel.allCases {
@@ -306,18 +306,29 @@ final class LocalEngineTests: XCTestCase {
     }
 
     func testRewriterSmokeFailureLeavesThePreviousInstallationAvailable() async throws {
-        let model = LocalModel.raiwTextRewriter9B
+        let model = LocalModel.raiwTextRewriter
         let files = LocalModelFiles(base: base)
         let staged = files.root(for: model)
-        let legacy = base.appendingPathComponent("models").appendingPathComponent(model.repository)
         try placeFiles(of: model, in: base)
-        try FileManager.default.createDirectory(at: legacy.deletingLastPathComponent(),
-                                                withIntermediateDirectories: true)
-        try FileManager.default.moveItem(at: staged, to: legacy)
-        try placeFiles(of: model, in: base)
-        try markModelVerified(model, in: base, revision: "f97246c3a914487130fff976503ee144f403bfb9")
-        let stagedBase = base.appendingPathComponent("rewriter-revisions").appendingPathComponent(model.revision)
+        let store = base.appendingPathComponent("rewriter-revisions")
+        let stagedBase = store.appendingPathComponent(model.revision)
         try markModelVerified(model, in: stagedBase)
+
+        let previousRevision = "c93f0abd96712fc33cfa9d117a21cfa788f8ae1e"
+        let previousRepository = "wiltodelta/raiw-text-rewriter-9b-mlx-4bit"
+        let previousBase = store.appendingPathComponent(previousRevision)
+        let previousRoot = previousBase.appendingPathComponent("models").appendingPathComponent(previousRepository)
+        try FileManager.default.createDirectory(at: previousRoot.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: staged, to: previousRoot)
+        try placeFiles(of: model, in: base)
+        try markModelVerified(model, in: previousBase, revision: previousRevision)
+        let manifest: [[String: Any]] = [[
+            "repository": previousRepository, "revision": previousRevision,
+            "files": model.repositories[0].files.map { [$0.name, $0.bytes] as [Any] }
+        ]]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: store.appendingPathComponent("active.json"))
+        XCTAssertTrue(try files.update(for: model).pending)
 
         let rejected = engine(loader: FakeLoader(answer: "The meeting starts at 11."))
         do {
@@ -325,13 +336,22 @@ final class LocalEngineTests: XCTestCase {
             XCTFail("A smoke check that changes a number must reject the update")
         } catch LocalModelError.incomplete {
             XCTAssertTrue(files.isInstalled(model))
-            XCTAssertEqual(files.root(for: model).path, legacy.path)
+            XCTAssertEqual(files.root(for: model).path, previousRoot.path)
         }
 
-        let accepted = engine(loader: FakeLoader(answer: "The meeting begins at 10."))
+        let accepted = engine(loader: FakeLoader(answer: "The meeting begins at 10."), memory: 8 << 30)
+        do {
+            _ = try await accepted.complete(system: "SYS", text: "The meeting starts at 10.", model: model)
+            XCTFail("The old 9B snapshot still needs 16 GB")
+        } catch LocalModelError.insufficientMemory(let previousModel) {
+            XCTAssertEqual(previousModel, model)
+            XCTAssertTrue(files.isInstalled(model))
+        }
         try await accepted.activateDownloadedModel(model)
         XCTAssertEqual(files.root(for: model).path, staged.path)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: previousRoot.path))
+        let result = try await accepted.complete(system: "SYS", text: "The meeting starts at 10.", model: model)
+        XCTAssertEqual(result, "The meeting begins at 10.")
     }
 
     func testMissingDownloadOrMemoryFailsBeforeLoading() async throws {

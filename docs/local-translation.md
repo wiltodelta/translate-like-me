@@ -46,7 +46,7 @@ the license.
 
 ## Result polishing
 
-[RAIW Factual Text Rewriter 9B MLX 4-bit](https://huggingface.co/wiltodelta/raiw-text-rewriter-9b-mlx-4bit)
+[RAIW Factual Text Rewriter 4B MLX 4-bit](https://huggingface.co/wiltodelta/raiw-text-rewriter-4b-mlx-4bit)
 is a separate download in Settings > General. The pinned snapshot and
 memory requirement are in the Rust local model catalog. It loads through
 the same Swift MLX runtime, using the Qwen ChatML format with thinking closed

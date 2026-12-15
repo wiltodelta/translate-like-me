@@ -14,8 +14,9 @@ pub enum LocalModel {
     Gemma4Model12B,
     #[serde(rename = "gemma-4-e2b")]
     Gemma4E2B,
+    // Keep the on-disk identifier so existing installations can migrate.
     #[serde(rename = "raiw-text-rewriter-9b")]
-    RaiwTextRewriter9B,
+    RaiwTextRewriter,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,7 +39,7 @@ pub enum LocalModelError {
 }
 
 impl LocalModel {
-    pub const ALL: [Self; 3] = [Self::Gemma4Model12B, Self::Gemma4E2B, Self::RaiwTextRewriter9B];
+    pub const ALL: [Self; 3] = [Self::Gemma4Model12B, Self::Gemma4E2B, Self::RaiwTextRewriter];
     pub const STOP_TOKENS: [&'static str; 2] = ["<turn|>", "<eos>"];
     pub const CHANNEL_TOKENS: [&'static str; 2] = ["<|channel>", "<channel|>"];
     const CONTROL_TOKENS: [&'static str; 6] =
@@ -48,7 +49,7 @@ impl LocalModel {
         match self {
             Self::Gemma4Model12B => "gemma-4-12b",
             Self::Gemma4E2B => "gemma-4-e2b",
-            Self::RaiwTextRewriter9B => "raiw-text-rewriter-9b",
+            Self::RaiwTextRewriter => "raiw-text-rewriter-9b",
         }
     }
 
@@ -56,13 +57,13 @@ impl LocalModel {
         match raw {
             "gemma-4-12b" => Some(Self::Gemma4Model12B),
             "gemma-4-e2b" => Some(Self::Gemma4E2B),
-            "raiw-text-rewriter-9b" => Some(Self::RaiwTextRewriter9B),
+            "raiw-text-rewriter-9b" => Some(Self::RaiwTextRewriter),
             _ => None,
         }
     }
 
     pub const fn is_primary(self) -> bool {
-        !matches!(self, Self::RaiwTextRewriter9B)
+        !matches!(self, Self::RaiwTextRewriter)
     }
 
     pub const fn default_model(physical_memory: u64) -> Self {
@@ -77,7 +78,7 @@ impl LocalModel {
         match self {
             Self::Gemma4Model12B => "Gemma 4 12B",
             Self::Gemma4E2B => "Gemma 4 E2B",
-            Self::RaiwTextRewriter9B => "RAIW Factual Text Rewriter 9B",
+            Self::RaiwTextRewriter => "RAIW Factual Text Rewriter 4B",
         }
     }
 
@@ -85,7 +86,7 @@ impl LocalModel {
         match self {
             Self::Gemma4Model12B => "mlx-community/gemma-4-12B-it-4bit",
             Self::Gemma4E2B => "mlx-community/gemma-4-e2b-it-4bit",
-            Self::RaiwTextRewriter9B => "wiltodelta/raiw-text-rewriter-9b-mlx-4bit",
+            Self::RaiwTextRewriter => "wiltodelta/raiw-text-rewriter-4b-mlx-4bit",
         }
     }
 
@@ -93,7 +94,7 @@ impl LocalModel {
         match self {
             Self::Gemma4Model12B => "73bcf09092aa277861d5a191b989b666f7f32e8f",
             Self::Gemma4E2B => "238767527555cb75a05732a84dff5d6ba0dd6809",
-            Self::RaiwTextRewriter9B => "c93f0abd96712fc33cfa9d117a21cfa788f8ae1e",
+            Self::RaiwTextRewriter => "82f96fd862fec24524bd6e802e665496431f0517",
         }
     }
 
@@ -117,13 +118,13 @@ impl LocalModel {
                 ("tokenizer_config.json".into(), 2_740),
                 ("model.safetensors".into(), 3_550_670_554),
             ],
-            Self::RaiwTextRewriter9B => vec![
-                ("config.json".into(), 2_392),
+            Self::RaiwTextRewriter => vec![
+                ("config.json".into(), 2_390),
                 ("generation_config.json".into(), 116),
-                ("model.safetensors.index.json".into(), 81_194),
+                ("model.safetensors.index.json".into(), 81_008),
                 ("tokenizer.json".into(), 19_989_339),
                 ("tokenizer_config.json".into(), 1_502),
-                ("model.safetensors".into(), 5_038_161_163),
+                ("model.safetensors".into(), 2_367_237_277),
             ],
         }
     }
@@ -139,7 +140,7 @@ impl LocalModel {
                     ("model.safetensors".into(), 237_894_098),
                 ],
             }),
-            Self::Gemma4E2B | Self::RaiwTextRewriter9B => None,
+            Self::Gemma4E2B | Self::RaiwTextRewriter => None,
         }
     }
 
@@ -169,8 +170,8 @@ impl LocalModel {
 
     pub const fn minimum_memory(self) -> u64 {
         match self {
-            Self::Gemma4Model12B | Self::RaiwTextRewriter9B => 16 << 30,
-            Self::Gemma4E2B => 8 << 30,
+            Self::Gemma4Model12B => 16 << 30,
+            Self::Gemma4E2B | Self::RaiwTextRewriter => 8 << 30,
         }
     }
 
@@ -180,7 +181,7 @@ impl LocalModel {
 
     pub fn prompt_head(self, system: &str) -> String {
         match self {
-            Self::RaiwTextRewriter9B => {
+            Self::RaiwTextRewriter => {
                 format!("<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n")
             }
             _ => format!("<bos><|turn>system\n{system}<turn|>\n<|turn>user\n"),
@@ -199,7 +200,7 @@ impl LocalModel {
                 };
                 format!("{head}{input}<turn|>\n<|turn>model\n{thought}")
             }
-            Self::RaiwTextRewriter9B => {
+            Self::RaiwTextRewriter => {
                 let input = strip_tokens(
                     text,
                     &[
@@ -219,13 +220,13 @@ impl LocalModel {
         match self {
             Self::Gemma4Model12B => Self::CHANNEL_TOKENS.into_iter().map(String::from).collect(),
             Self::Gemma4E2B => Vec::new(),
-            Self::RaiwTextRewriter9B => ["<think>", "</think>"].into_iter().map(String::from).collect(),
+            Self::RaiwTextRewriter => ["<think>", "</think>"].into_iter().map(String::from).collect(),
         }
     }
 
     pub const fn stop_tokens(self) -> [&'static str; 2] {
         match self {
-            Self::RaiwTextRewriter9B => ["<|im_end|>", "<|endoftext|>"],
+            Self::RaiwTextRewriter => ["<|im_end|>", "<|endoftext|>"],
             _ => Self::STOP_TOKENS,
         }
     }
@@ -280,7 +281,7 @@ impl LocalModelFiles {
         {
             return root;
         }
-        let base = if model == LocalModel::RaiwTextRewriter9B && !self.legacy_model(model) {
+        let base = if model == LocalModel::RaiwTextRewriter && !self.legacy_model(model) {
             self.staged_model(model).base
         } else {
             self.base.clone()
@@ -320,7 +321,7 @@ impl LocalModelFiles {
     pub fn is_installed(&self, model: LocalModel) -> bool {
         self.active_model_roots(model).is_some()
             || self.legacy_model(model)
-            || (model != LocalModel::RaiwTextRewriter9B && self.is_verified(model))
+            || (model != LocalModel::RaiwTextRewriter && self.is_verified(model))
     }
 
     pub(super) fn is_verified(&self, model: LocalModel) -> bool {
@@ -342,7 +343,7 @@ impl LocalModelFiles {
     }
 
     fn uses_versioned_download(&self, model: LocalModel) -> bool {
-        model == LocalModel::RaiwTextRewriter9B
+        model == LocalModel::RaiwTextRewriter
             || self.active_model_roots(model).is_some()
             || self.model_update_pending(model)
     }
