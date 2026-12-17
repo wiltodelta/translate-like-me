@@ -11,6 +11,8 @@ It works where you write. Hold a key to dictate at the cursor, or select text
 and press a shortcut to improve or translate it in place. The app lives in the
 menu bar, ready when you need it.
 
+After setup, you can dictate offline without an account or API key. Requires a Mac with Apple silicon and macOS 15 or later.
+
 [Download for macOS](https://github.com/wiltodelta/translate-like-me/releases/latest)
 · [Website](https://wiltodelta.com/projects/translate-like-me/)
 · [User guide](docs/user-guide.md)
