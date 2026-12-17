@@ -47,12 +47,16 @@ the license.
 ## Result polishing
 
 [RAIW Factual Text Rewriter 4B MLX 4-bit](https://huggingface.co/wiltodelta/raiw-text-rewriter-4b-mlx-4bit)
+(`gemma4-e4b-v11-2-dpo`, based on `google/gemma-4-E4B-it`)
 is a separate download in Settings > General. The pinned snapshot and
 memory requirement are in the Rust local model catalog. It loads through
-the same Swift MLX runtime, using the Qwen ChatML format with thinking closed
-and the sampling settings from the model card. Updates follow the revision
-pinned by the app release. See [Model management](model-management.md) for
-activation and cleanup.
+the same Swift MLX runtime (`LLMModelFactory`), using the Gemma 4 turn format
+with the system instructions folded into the user turn (matching
+`remove-ai-watermarks`'s `enable_thinking=False` template) and sampling
+`temperature 1.0`, `top-p 0.95`. Existing Qwen 3.5 rewriter installations keep
+using Qwen ChatML until the background update activates. Updates follow the
+revision pinned by the app release. See [Model management](model-management.md)
+for activation and cleanup.
 
 When enabled, the rewriter gets the completed translation or Rewrite output,
 including results from CLI providers. The local engine keeps one text model

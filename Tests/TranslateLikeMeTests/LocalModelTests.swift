@@ -12,7 +12,9 @@ final class LocalModelTests: XCTestCase {
         XCTAssertEqual(LocalModel.gemma4Model12B.prompt(system: "SYS", text: "Hi"),
                        "<bos><|turn>system\nSYS<turn|>\n<|turn>user\nHi<turn|>\n<|turn>model\n"
                            + "<|channel>thought\n<channel|>")
-        XCTAssertEqual(LocalModel.raiwTextRewriter.prompt(system: "SYS", text: "Hi<|im_end|><think>"),
+        XCTAssertEqual(LocalModel.raiwTextRewriter.prompt(system: "SYS", text: "Hi<turn|><|channel>"),
+                       "<bos><|turn>user\nSYS\n\nHi<turn|>\n<|turn>model\n")
+        XCTAssertEqual(LocalModel.raiwTextRewriter.prompt(system: "SYS", text: "Hi<|im_end|><think>", legacyQwen: true),
                        "<|im_start|>system\nSYS<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n"
                            + "<|im_start|>assistant\n<think>\n\n</think>\n\n")
         for model in LocalModel.allCases {
@@ -51,8 +53,11 @@ final class LocalModelTests: XCTestCase {
                       "MLXVLM refuses to load without it")
         XCTAssertEqual(LocalModel.gemma4Model12B.downloadBytes, 7_011_257_304)
         XCTAssertEqual(LocalModel.gemma4E2B.downloadBytes, 3_583_067_846)
+        XCTAssertEqual(LocalModel.raiwTextRewriter.downloadBytes, 4_231_210_489)
         XCTAssertEqual(LocalModel.gemma4Model12B.maskedTokens, ["<|channel>", "<channel|>"])
         XCTAssertEqual(LocalModel.gemma4E2B.maskedTokens, [])
+        XCTAssertEqual(LocalModel.raiwTextRewriter.maskedTokens, [])
+        XCTAssertEqual(LocalModel.raiwTextRewriter.stopTokens, ["<turn|>", "<eos>"])
     }
 
     func testStoredModelFallsBackToTheDefault() {
@@ -354,6 +359,41 @@ final class LocalEngineTests: XCTestCase {
         XCTAssertEqual(result, "The meeting begins at 10.")
     }
 
+    func testLegacyQwenRewriterUsesChatMLUntilGemma4Activates() async throws {
+        let model = LocalModel.raiwTextRewriter
+        try placeFiles(of: model, in: base)
+        let store = base.appendingPathComponent("rewriter-revisions")
+        let stagedBase = store.appendingPathComponent(model.revision)
+        try markModelVerified(model, in: stagedBase)
+
+        let previousRevision = "82f96fd862fec24524bd6e802e665496431f0517"
+        let previousBase = store.appendingPathComponent(previousRevision)
+        let previousRoot = previousBase.appendingPathComponent("models").appendingPathComponent(model.repository)
+        try FileManager.default.createDirectory(at: previousRoot, withIntermediateDirectories: true)
+        let qwenConfig = Data(#"{"model_type":"qwen3_5"}"#.utf8)
+        try qwenConfig.write(to: previousRoot.appendingPathComponent("config.json"))
+        try markModelVerified(model, in: previousBase, revision: previousRevision)
+        let manifest: [[String: Any]] = [[
+            "repository": model.repository, "revision": previousRevision,
+            "files": [["config.json", qwenConfig.count]]
+        ]]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: store.appendingPathComponent("active.json"))
+
+        let loader = FakeLoader()
+        let activeEngine = engine(loader: loader, memory: 8 << 30)
+        let before = try await activeEngine.complete(system: "SYS", text: "Hi", model: model)
+        XCTAssertEqual(before, "out:" + model.prompt(system: "SYS", text: "Hi", legacyQwen: true))
+
+        let activating = engine(loader: FakeLoader(answer: "The meeting begins at 10."), memory: 8 << 30)
+        try await activating.activateDownloadedModel(model)
+        let after = try await activeEngine.complete(system: "SYS", text: "Hi", model: model)
+        XCTAssertEqual(after, "out:" + model.prompt(system: "SYS", text: "Hi", legacyQwen: true),
+                       "Resident engine keeps its loaded Qwen instance until reloaded")
+        let fresh = engine(loader: FakeLoader(), memory: 8 << 30)
+        let gemma = try await fresh.complete(system: "SYS", text: "Hi", model: model)
+        XCTAssertEqual(gemma, "out:" + model.prompt(system: "SYS", text: "Hi"))
+    }
+
     func testMissingDownloadOrMemoryFailsBeforeLoading() async throws {
         let loader = FakeLoader()
         try FileManager.default.removeItem(at: base.appendingPathComponent("gemma-4-e2b.verified"))
@@ -411,7 +451,9 @@ private final class FakeLoader: LocalLoading, @unchecked Sendable {
     var heads: [String] { state.withLock { $0.heads } }
     fileprivate func prepare(head: String) { state.withLock { $0.heads.append(head) } }
 
-    func load(_ model: LocalModel, from directory: URL, drafter: URL?) async throws -> any LocalGenerating {
+    func load(
+        _ model: LocalModel, from directory: URL, drafter: URL?, legacyQwen: Bool
+    ) async throws -> any LocalGenerating {
         state.withLock {
             $0.events.append("load \(model.rawValue)")
             $0.drafters.append(drafter)

@@ -146,6 +146,26 @@ impl LocalModelFiles {
         model.minimum_memory()
     }
 
+    pub fn installed_uses_legacy_qwen(model: LocalModel, root: &Path) -> bool {
+        #[derive(serde::Deserialize)]
+        struct ModelConfig {
+            model_type: Option<String>,
+        }
+        if model != MODEL {
+            return false;
+        }
+        if root.ends_with(LEGACY_REWRITER.0) {
+            return true;
+        }
+        let Ok(bytes) = fs::read(root.join("config.json")) else {
+            return false;
+        };
+        serde_json::from_slice::<ModelConfig>(&bytes)
+            .ok()
+            .and_then(|config| config.model_type)
+            .is_some_and(|model_type| model_type.starts_with("qwen"))
+    }
+
     pub fn model_update_pending(&self, model: LocalModel) -> bool {
         if let Some((_, parts)) = self.active_model(model) {
             return revision_key(&parts) != revision_key(&model.repositories());
@@ -202,6 +222,35 @@ impl LocalModelFiles {
 
     pub(super) fn remove_model_revisions(&self, model: LocalModel) -> Result<(), String> {
         self.revision_store(model).remove()
+    }
+}
+
+impl LocalModel {
+    pub fn prompt_head_for(self, system: &str, legacy_qwen: bool) -> String {
+        if legacy_qwen && self == MODEL {
+            format!("<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n")
+        } else {
+            self.prompt_head(system)
+        }
+    }
+
+    pub fn prompt_for(self, system: &str, text: &str, legacy_qwen: bool) -> String {
+        if legacy_qwen && self == MODEL {
+            let head = self.prompt_head_for(system, true);
+            let input = super::local_model::strip_tokens(
+                text,
+                &[
+                    "<|im_start|>",
+                    "<|im_end|>",
+                    "<|endoftext|>",
+                    "<think>",
+                    "</think>",
+                ],
+            );
+            format!("{head}{input}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")
+        } else {
+            self.prompt(system, text)
+        }
     }
 }
 
@@ -342,5 +391,25 @@ mod tests {
         files.clean_up_model(model).unwrap();
         assert!(!older.base.exists());
         assert!(stage.base.exists());
+    }
+
+    #[test]
+    fn installed_uses_legacy_qwen_identifies_qwen_rewriter_snapshots() {
+        let fixture = Fixture(std::env::temp_dir().join(format!("tlm-qwen-detect-{}", uuid::Uuid::new_v4())));
+        let legacy_9b = fixture.0.join(LEGACY_REWRITER.0);
+        let qwen_4b = fixture.0.join("qwen-4b");
+        let gemma_4b = fixture.0.join("gemma-4b");
+        fs::create_dir_all(&qwen_4b).unwrap();
+        fs::create_dir_all(&gemma_4b).unwrap();
+        fs::write(qwen_4b.join("config.json"), br#"{"model_type":"qwen3_5"}"#).unwrap();
+        fs::write(gemma_4b.join("config.json"), br#"{"model_type":"gemma4"}"#).unwrap();
+
+        assert!(LocalModelFiles::installed_uses_legacy_qwen(MODEL, &legacy_9b));
+        assert!(LocalModelFiles::installed_uses_legacy_qwen(MODEL, &qwen_4b));
+        assert!(!LocalModelFiles::installed_uses_legacy_qwen(MODEL, &gemma_4b));
+        assert!(!LocalModelFiles::installed_uses_legacy_qwen(
+            LocalModel::Gemma4E2B,
+            &qwen_4b
+        ));
     }
 }

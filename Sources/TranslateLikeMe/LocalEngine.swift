@@ -17,7 +17,9 @@ protocol LocalGenerating: Sendable {
 
 protocol LocalLoading: Sendable {
     // `drafter` is the draft model's directory when the model has one.
-    func load(_ model: LocalModel, from directory: URL, drafter: URL?) async throws -> any LocalGenerating
+    func load(
+        _ model: LocalModel, from directory: URL, drafter: URL?, legacyQwen: Bool
+    ) async throws -> any LocalGenerating
     // Frees what the unloaded model left in the runtime's buffer cache.
     func release()
 }
@@ -31,10 +33,16 @@ actor LocalEngine {
     static let shared = LocalEngine()
     static let promptHeadLimit = 3
 
+    private struct LoadedModel {
+        let model: LocalModel
+        let legacyQwen: Bool
+        let generator: any LocalGenerating
+    }
+
     private let files: LocalModelFiles
     private let loader: any LocalLoading
     private let physicalMemory: UInt64
-    private var loaded: (model: LocalModel, generator: any LocalGenerating)?
+    private var loaded: LoadedModel?
     private var occupied = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var releaseRequested = false
@@ -86,7 +94,8 @@ actor LocalEngine {
         do {
             let candidate = try await loader.load(
                 model, from: URL(fileURLWithPath: staged),
-                drafter: update.stagedDrafter.map(URL.init(fileURLWithPath:))
+                drafter: update.stagedDrafter.map(URL.init(fileURLWithPath:)),
+                legacyQwen: false
             )
             if model == ResultPolishing.model {
                 try await ResultPolishing.verify(candidate)
@@ -100,7 +109,7 @@ actor LocalEngine {
             }
             try Task.checkCancellation()
             try files.activate(model)
-            loaded = (model, candidate)
+            loaded = LoadedModel(model: model, legacyQwen: false, generator: candidate)
         } catch {
             loader.release()
             throw error
@@ -130,12 +139,14 @@ actor LocalEngine {
         defer { finishOperation() }
         try Task.checkCancellation()
         if loaded?.model != model { unloadNow() }
-        let generator = try await generator(for: model)
+        let loadedModel = try await loadedModel(for: model)
         for system in systems {
             try Task.checkCancellation()
             // Let a waiting foreground operation build its own head immediately.
             guard waiters.isEmpty else { break }
-            try await generator.prepare(head: model.promptHead(system: system))
+            try await loadedModel.generator.prepare(
+                head: model.promptHead(system: system, legacyQwen: loadedModel.legacyQwen)
+            )
         }
     }
 
@@ -144,32 +155,36 @@ actor LocalEngine {
         await acquire()
         defer { finishOperation() }
         try Task.checkCancellation()
-        let generator = try await generator(for: model)
+        let loadedModel = try await loadedModel(for: model)
         try Task.checkCancellation()
-        let prepared = model.preparedPrompt(system: system, text: text)
-        return try await generator.complete(prepared.prompt, head: prepared.head, maxTokens: prepared.maxTokens)
+        let prepared = model.preparedPrompt(system: system, text: text, legacyQwen: loadedModel.legacyQwen)
+        return try await loadedModel.generator.complete(
+            prepared.prompt, head: prepared.head, maxTokens: prepared.maxTokens
+        )
     }
 
     // A different model replaces the resident one after the preceding run drains.
-    private func generator(for model: LocalModel) async throws -> any LocalGenerating {
+    private func loadedModel(for model: LocalModel) async throws -> LoadedModel {
         guard model.fits(physicalMemory: physicalMemory) else { throw LocalModelError.insufficientMemory(model) }
         guard let installation = files.installedInfo(for: model) else { throw LocalModelError.notDownloaded(model) }
         guard physicalMemory >= installation.installedMinimumMemory else {
             throw LocalModelError.insufficientMemory(model)
         }
-        if let loaded, loaded.model == model { return loaded.generator }
+        if let loaded, loaded.model == model { return loaded }
         unloadNow()
         startPressureMonitor()
         let started = ContinuousClock.now
         let generator = try await loader.load(
             model, from: URL(fileURLWithPath: installation.root),
-            drafter: installation.drafterRoot.map(URL.init(fileURLWithPath:))
+            drafter: installation.drafterRoot.map(URL.init(fileURLWithPath:)),
+            legacyQwen: installation.installedUsesLegacyQwen
         )
         try Task.checkCancellation()
         let elapsed = started.duration(to: .now)
         log.notice("Local model \(model.rawValue, privacy: .public) loaded in \(elapsed, privacy: .public)")
-        loaded = (model, generator)
-        return generator
+        let current = LoadedModel(model: model, legacyQwen: installation.installedUsesLegacyQwen, generator: generator)
+        loaded = current
+        return current
     }
 
     func releaseIfIdle(reason: String) {
@@ -206,17 +221,26 @@ struct MLXLoader: LocalLoading {
     // was as fast as 4 with more drafts accepted (docs/local-model-candidates.md).
     static let draftBlock = 3
 
-    func load(_ model: LocalModel, from directory: URL, drafter: URL?) async throws -> any LocalGenerating {
+    func load(
+        _ model: LocalModel, from directory: URL, drafter: URL?, legacyQwen: Bool
+    ) async throws -> any LocalGenerating {
         guard MLXKernels.use() else { throw CocoaError(.fileNoSuchFile) }
         // MLX otherwise keeps freed buffers up to the memory limit.
         Memory.cacheLimit = 64 << 20
         let container = model.loadsThroughVLM
             ? try await VLMModelFactory.shared.loadContainer(from: directory, using: TokenizerLoader())
             : try await LLMModelFactory.shared.loadContainer(from: directory, using: TokenizerLoader())
-        let maskIDs = await container.perform { (context: ModelContext) in
-            model.maskedTokens.compactMap { context.tokenizer.convertTokenToId($0) }
+        let maskedTokens = legacyQwen ? ["<think>", "</think>"] : model.maskedTokens
+        let stopTokens: Set<String> = legacyQwen ? ["<|im_end|>", "<|endoftext|>"] : model.stopTokens
+        let (temperature, topP): (Float, Float) = switch (model == ResultPolishing.model, legacyQwen) {
+        case (true, true): (0.7, 0.9)
+        case (true, false): (1.0, 0.95)
+        case (false, _): (0.3, 0.95)
         }
-        if maskIDs.count != model.maskedTokens.count {
+        let maskIDs = await container.perform { (context: ModelContext) in
+            maskedTokens.compactMap { context.tokenizer.convertTokenToId($0) }
+        }
+        if maskIDs.count != maskedTokens.count {
             log.error("Local model \(model.rawValue, privacy: .public) lacks a token it must mask")
         }
         var draft: Draft?
@@ -225,7 +249,8 @@ struct MLXLoader: LocalLoading {
             draft = Draft(model: try await MTPDrafterModelFactory.shared.load(from: drafter,
                                                                               using: TokenizerLoader()).model)
         }
-        return Generator(container: container, heads: PromptHeads(), draft: draft, maskIDs: maskIDs, model: model)
+        return Generator(container: container, heads: PromptHeads(), draft: draft, maskIDs: maskIDs,
+                         stopTokens: stopTokens, temperature: temperature, topP: topP)
     }
 
     func release() { Memory.clearCache() }
@@ -242,7 +267,9 @@ struct MLXLoader: LocalLoading {
         let heads: PromptHeads
         let draft: Draft?
         let maskIDs: [Int]
-        let model: LocalModel
+        let stopTokens: Set<String>
+        let temperature: Float
+        let topP: Float
 
         func prepare(head: String) async throws {
             try await container.perform { (context: ModelContext) in
@@ -258,12 +285,10 @@ struct MLXLoader: LocalLoading {
         func complete(_ prompt: String, head: String, maxTokens: Int) async throws -> String {
             try await container.perform { (context: ModelContext) in
                 var context = context
-                context.configuration.extraEOSTokens = model.stopTokens
+                context.configuration.extraEOSTokens = stopTokens
                 let tokens = context.tokenizer.encode(text: prompt, addSpecialTokens: false)
                 try Task.checkCancellation()
-                let isPolishing = model == ResultPolishing.model
-                let parameters = GenerateParameters(maxTokens: maxTokens, temperature: isPolishing ? 0.7 : 0.3,
-                                                    topP: isPolishing ? 0.9 : 0.95)
+                let parameters = GenerateParameters(maxTokens: maxTokens, temperature: temperature, topP: topP)
                 let (cache, rest) = try heads.split(tokens, head: context.tokenizer.encode(text: head,
                     addSpecialTokens: false), model: context.model, parameters: parameters)
                 let input = LMInput(tokens: MLXArray(rest))

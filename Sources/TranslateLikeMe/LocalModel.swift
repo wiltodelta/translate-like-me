@@ -19,6 +19,7 @@ struct LocalModelInfoDTO: Decodable, Sendable {
     let loadsThroughVlm: Bool
     let minimumMemory: UInt64
     let installedMinimumMemory: UInt64
+    let installedUsesLegacyQwen: Bool
     let fits: Bool
     let maskedTokens: [String]
     let stopTokens: [String]
@@ -129,21 +130,21 @@ enum LocalModel: String, CaseIterable, Codable, Identifiable, Sendable {
         physicalMemory >= minimumMemory
     }
 
-    func preparedPrompt(system: String, text: String) -> PreparedPrompt {
+    func preparedPrompt(system: String, text: String, legacyQwen: Bool = false) -> PreparedPrompt {
         if let reply: PreparedPrompt = try? FFIBridge.callDict("localModels.prompt", [
-            "model": rawValue, "system": system, "text": text
+            "model": rawValue, "system": system, "text": text, "legacyQwen": legacyQwen
         ]) {
             return reply
         }
         return PreparedPrompt(prompt: "", head: "", maxTokens: Self.maxTokens(inputCharacters: text.count))
     }
 
-    func prompt(system: String, text: String) -> String {
-        preparedPrompt(system: system, text: text).prompt
+    func prompt(system: String, text: String, legacyQwen: Bool = false) -> String {
+        preparedPrompt(system: system, text: text, legacyQwen: legacyQwen).prompt
     }
 
-    func promptHead(system: String) -> String {
-        preparedPrompt(system: system, text: "").head
+    func promptHead(system: String, legacyQwen: Bool = false) -> String {
+        preparedPrompt(system: system, text: "", legacyQwen: legacyQwen).head
     }
 
     static func removingControlTokens(from text: String) -> String {

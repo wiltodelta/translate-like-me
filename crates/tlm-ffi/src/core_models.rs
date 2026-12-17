@@ -90,6 +90,9 @@ fn dispatch_inner(method: &str, params: &Value) -> Result<Option<Value>, String>
                 "loadsThroughVlm": m.loads_through_vlm(),
                 "minimumMemory": m.minimum_memory(),
                 "installedMinimumMemory": LocalModelFiles::installed_minimum_memory(m, std::path::Path::new(&root_str)),
+                "installedUsesLegacyQwen": !static_only
+                    && installed
+                    && LocalModelFiles::installed_uses_legacy_qwen(m, std::path::Path::new(&root_str)),
                 "fits": m.fits(mem),
                 "maskedTokens": m.masked_tokens(),
                 "stopTokens": m.stop_tokens(),
@@ -116,9 +119,10 @@ fn dispatch_inner(method: &str, params: &Value) -> Result<Option<Value>, String>
             let m = LocalModel::parse(m_raw).ok_or("Invalid local model")?;
             let system = params.get("system").and_then(Value::as_str).unwrap_or("");
             let text = params.get("text").and_then(Value::as_str).unwrap_or("");
+            let legacy_qwen = params.get("legacyQwen").and_then(Value::as_bool).unwrap_or(false);
             Ok(json!({
-                "prompt": m.prompt(system, text),
-                "head": m.prompt_head(system),
+                "prompt": m.prompt_for(system, text, legacy_qwen),
+                "head": m.prompt_head_for(system, legacy_qwen),
                 "maxTokens": LocalModel::max_tokens(text.chars().count()),
             }))
         }

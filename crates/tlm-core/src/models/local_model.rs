@@ -94,7 +94,7 @@ impl LocalModel {
         match self {
             Self::Gemma4Model12B => "73bcf09092aa277861d5a191b989b666f7f32e8f",
             Self::Gemma4E2B => "238767527555cb75a05732a84dff5d6ba0dd6809",
-            Self::RaiwTextRewriter => "82f96fd862fec24524bd6e802e665496431f0517",
+            Self::RaiwTextRewriter => "44d90a694db8c223ec5b8cbae2628b9d786945b7",
         }
     }
 
@@ -119,12 +119,12 @@ impl LocalModel {
                 ("model.safetensors".into(), 3_550_670_554),
             ],
             Self::RaiwTextRewriter => vec![
-                ("config.json".into(), 2_390),
-                ("generation_config.json".into(), 116),
-                ("model.safetensors.index.json".into(), 81_008),
-                ("tokenizer.json".into(), 19_989_339),
-                ("tokenizer_config.json".into(), 1_502),
-                ("model.safetensors".into(), 2_367_237_277),
+                ("config.json".into(), 5_012),
+                ("generation_config.json".into(), 204),
+                ("model.safetensors.index.json".into(), 118_214),
+                ("tokenizer.json".into(), 32_156_428),
+                ("tokenizer_config.json".into(), 3_760),
+                ("model.safetensors".into(), 4_198_926_871),
             ],
         }
     }
@@ -181,54 +181,31 @@ impl LocalModel {
 
     pub fn prompt_head(self, system: &str) -> String {
         match self {
-            Self::RaiwTextRewriter => {
-                format!("<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n")
-            }
+            Self::RaiwTextRewriter => format!("<bos><|turn>user\n{system}\n\n"),
             _ => format!("<bos><|turn>system\n{system}<turn|>\n<|turn>user\n"),
         }
     }
 
     pub fn prompt(self, system: &str, text: &str) -> String {
         let head = self.prompt_head(system);
-        match self {
-            Self::Gemma4Model12B | Self::Gemma4E2B => {
-                let input = Self::removing_control_tokens(text);
-                let thought = if self == Self::Gemma4Model12B {
-                    "<|channel>thought\n<channel|>"
-                } else {
-                    ""
-                };
-                format!("{head}{input}<turn|>\n<|turn>model\n{thought}")
-            }
-            Self::RaiwTextRewriter => {
-                let input = strip_tokens(
-                    text,
-                    &[
-                        "<|im_start|>",
-                        "<|im_end|>",
-                        "<|endoftext|>",
-                        "<think>",
-                        "</think>",
-                    ],
-                );
-                format!("{head}{input}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")
-            }
-        }
+        let input = Self::removing_control_tokens(text);
+        let thought = if self == Self::Gemma4Model12B {
+            "<|channel>thought\n<channel|>"
+        } else {
+            ""
+        };
+        format!("{head}{input}<turn|>\n<|turn>model\n{thought}")
     }
 
     pub fn masked_tokens(self) -> Vec<String> {
         match self {
             Self::Gemma4Model12B => Self::CHANNEL_TOKENS.into_iter().map(String::from).collect(),
-            Self::Gemma4E2B => Vec::new(),
-            Self::RaiwTextRewriter => ["<think>", "</think>"].into_iter().map(String::from).collect(),
+            Self::Gemma4E2B | Self::RaiwTextRewriter => Vec::new(),
         }
     }
 
     pub const fn stop_tokens(self) -> [&'static str; 2] {
-        match self {
-            Self::RaiwTextRewriter => ["<|im_end|>", "<|endoftext|>"],
-            _ => Self::STOP_TOKENS,
-        }
+        Self::STOP_TOKENS
     }
 
     pub fn removing_control_tokens(text: &str) -> String {
@@ -240,7 +217,7 @@ impl LocalModel {
     }
 }
 
-fn strip_tokens(text: &str, tokens: &[&str]) -> String {
+pub(super) fn strip_tokens(text: &str, tokens: &[&str]) -> String {
     let mut result = text.to_owned();
     for token in tokens {
         result = result.replace(token, "");

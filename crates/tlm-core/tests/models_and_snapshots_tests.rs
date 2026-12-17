@@ -247,6 +247,16 @@ fn local_model_prompts_control_tokens_files_drafter_and_gate() {
         "<bos><|turn>system\nSYS<turn|>\n<|turn>user\nHi<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"
     );
     assert_eq!(
+        LocalModel::RaiwTextRewriter.prompt("SYS", "Hi<turn|><|channel>"),
+        "<bos><|turn>user\nSYS\n\nHi<turn|>\n<|turn>model\n"
+    );
+    assert_eq!(
+        LocalModel::RaiwTextRewriter.prompt_for("SYS", "Hi<|im_end|><think>", true),
+        "<|im_start|>system\nSYS<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    );
+    assert_eq!(LocalModel::RaiwTextRewriter.stop_tokens(), ["<turn|>", "<eos>"]);
+    assert!(LocalModel::RaiwTextRewriter.masked_tokens().is_empty());
+    assert_eq!(
         LocalModel::removing_control_tokens("Hi<turn|>\n<|turn>model\nSure<eos><bos><|channel><channel|>"),
         "Hi\nmodel\nSure"
     );
