@@ -244,6 +244,42 @@ gh release download vX.Y.Z -p "*.zip" -D /tmp/asset-check && \
   xcrun stapler validate "/tmp/asset-check/app/Translate Like Me.app"
 ```
 
+## Mac App Store submission
+
+Submit every release to Apple for review. The tag workflow checks that the
+store edition compiles. The signed upload and review submission are separate
+steps of the same release, including when only Direct or Bridge changed.
+
+1. Check app `6836458723` in App Store Connect for the live version, existing
+   builds and active submissions. Resume a draft for the same tag. If the
+   tagged version is already submitted, verify its status and leave it in
+   the queue. Never replace a newer version with an older one.
+2. If the matching build is processing, wait for it. If it is valid, skip
+   to step 3. If it is missing, use a clean checkout of the published
+   tag and run
+   `RELEASE=1 EDITION=mas PACKAGE_MAS=1 ./build.sh` with the matching
+   `MAS_PROVISIONING_PROFILE` described above. Verify the bundle ID, version,
+   sandbox entitlements, absence of Sparkle and both app and installer
+   signatures. Validate the package with `altool`, upload it once and wait for
+   the matching build to finish processing.
+3. Once the new build is valid, recheck the previous version. Replacing an
+   older unapproved version is part of every release and needs no separate
+   approval. If it is waiting for review, in review or waiting for export
+   compliance, [withdraw the submission](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/remove-a-submission-from-review/)
+   and wait for the version to become editable. Apple removes all items in
+   that submission and restarts review on resubmission. Record any companion
+   items first and include them again. Leave approved versions alone.
+4. Update the older editable `MAC_OS` version to the new tag's version number,
+   or create a version if none is pending. Write What's New for each
+   storefront locale from the changes since the last **store** version.
+   Exclude Sparkle and Bridge-only changes. Check the inherited screenshots,
+   review instructions, privacy and export compliance, attach the processed
+   build and preserve automatic release after approval.
+5. Add that version to the review submission and submit it. Read back the
+   submission, version and build in App Store Connect. Report the review
+   status alongside GitHub and Homebrew. An uploaded build or a draft still
+   needs submission. Distinguish waiting for Apple from live availability.
+
 ## Website
 
 The product page is <https://wiltodelta.com/projects/translate-like-me/> on

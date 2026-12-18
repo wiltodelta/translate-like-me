@@ -20,6 +20,12 @@ Shared rules for our macOS apps: `~/Documents/GitHub/claude-config/docs/macos-ap
 
 ## Build and release
 
+Every release includes submitting the same tagged version to Mac App Store
+review. If an older version is still awaiting approval, replace it with the
+new release without asking again (Victor, 2026-12-18). Follow
+[Mac App Store submission](docs/build-and-release.md#mac-app-store-submission)
+and verify the submission in App Store Connect.
+
 Assemble the bundle with `./build.sh` (needs Xcode 26+ and Rust `aarch64-apple-darwin`:
 `cargo build --release` builds `target/swift-ffi/libtlm_ffi.a` first, and `actool` compiles the
 Icon Composer icon); `swift build` alone leaves a stale binary inside
