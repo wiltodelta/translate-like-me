@@ -40,11 +40,11 @@ final class ControlledDictationEngine: DictationRecognizing {
         loadedModel = model
     }
 
-    func transcribe(_ audio: URL) async throws -> String {
+    func transcribeResult(_ audio: URL) async throws -> DictationResult {
         XCTAssertTrue(loaded)
         transcribed.append(audio)
         if let recognitionError { throw recognitionError }
-        return transcript
+        return DictationResult(recognized: transcript, text: transcript)
     }
 
     func unload() async {

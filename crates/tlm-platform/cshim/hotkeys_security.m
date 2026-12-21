@@ -29,8 +29,9 @@ static OSStatus tlm_carbon_hotkey_handler(EventHandlerCallRef nextHandler, Event
     (void)nextHandler;
     (void)userData;
     EventHotKeyID hkID = {0, 0};
-    if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(hkID), NULL, &hkID) != noErr) {
-        return noErr;
+    if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(hkID), NULL, &hkID) != noErr
+        || hkID.signature != 0x544C4D45) {
+        return eventNotHandledErr;
     }
     UInt32 kind = GetEventKind(event);
     if (g_hotkey_cb) {

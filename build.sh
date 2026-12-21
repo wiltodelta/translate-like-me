@@ -240,6 +240,33 @@ xcrun actool "$PWD/Resources/AppIcon.icon" --compile "$PWD/$APP/Contents/Resourc
 for CATALOG in Localizable InfoPlist; do
     xcrun xcstringstool compile "Resources/$CATALOG.xcstrings" --output-directory "$APP/Contents/Resources" >/dev/null
 done
+if [[ "$EDITION" != "bridge" ]]; then
+    python3 - "$APP/Contents" <<'PYTHON'
+import json
+import plistlib
+import sys
+from pathlib import Path
+
+contents = Path(sys.argv[1])
+plist_path = contents / "Info.plist"
+info = plistlib.loads(plist_path.read_bytes())
+title = "Remember Correction"
+info.setdefault("NSServices", []).append({
+    "NSMenuItem": {"default": title},
+    "NSMessage": "rememberDictationCorrectionService",
+    "NSPortName": info["CFBundleName"],
+    "NSRequiredContext": {},
+    "NSSendTypes": ["public.utf8-plain-text", "NSStringPboardType"],
+})
+plist_path.write_bytes(plistlib.dumps(info))
+
+catalog = json.loads(Path("Resources/Localizable.xcstrings").read_text())
+for language, entry in catalog["strings"][title]["localizations"].items():
+    folder = contents / "Resources" / f"{language}.lproj"
+    folder.mkdir(exist_ok=True)
+    (folder / "ServicesMenu.strings").write_bytes(plistlib.dumps({title: entry["stringUnit"]["value"]}))
+PYTHON
+fi
 cp "Resources/PrivacyInfo.xcprivacy" "$APP/Contents/Resources/PrivacyInfo.xcprivacy"
 if [[ "$EDITION" != "bridge" ]]; then
     cp "Resources/MenuBarIcon.png" "$APP/Contents/Resources/MenuBarIcon.png"

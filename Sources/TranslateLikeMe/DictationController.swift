@@ -3,9 +3,6 @@ import Observation
 import os
 
 private let dictationLog = Logger.app("dictation")
-// The capture worker rebuilds a silent or failed start itself; AirPods took 2.5 s
-// per rebuild after their profile switch (2026-10-25), so this only bounds the whole.
-private let dictationStartupLimit = Duration.seconds(10)
 
 @MainActor
 @Observable
@@ -18,7 +15,9 @@ final class DictationController {
     private(set) var progress: Double = 0
     private(set) var level: Double = 0
     private(set) var error: String?
+    private(set) var lastCorrectableResult: DictationResult?
     var lastResult: String? { results[.dictation] }
+    func previewCorrection(_ result: DictationResult) { lastCorrectableResult = result }
 
     @ObservationIgnored private let results: LastResults
 
@@ -67,7 +66,8 @@ final class DictationController {
                   engine: DictationEngine(
                       waitForFiles: { await DictationModelDownloads.shared.waitUntilIdle() },
                       destinationContext: { await DictationContext.live() },
-                      vocabulary: { DictationVocabulary.cached(for: Settings.dictationVocabulary) }
+                      vocabulary: { DictationVocabulary.cached(for: Settings.dictationVocabulary) },
+                      corrections: { DictationCorrections.saved }
                   ),
                   recorder: DictationRecorder(),
                   interaction: .live, results: .shared, releaseTail: Self.liveReleaseTail,
@@ -249,7 +249,8 @@ final class DictationController {
                         dictationLog.notice("Dictation first audio \(elapsed, privacy: .public) ms after press")
                         self.startModelWarmup(id)
                         self.meterLevel(id)
-                    } else if started.duration(to: .now) > dictationStartupLimit {
+                    } else if started.duration(to: .now) > .seconds(10) {
+                        // Bound startup including the capture worker’s retries.
                         self.fail(DictationError.microphone.localizedDescription, id: id)
                         self.endCapture()
                     }
@@ -278,13 +279,15 @@ final class DictationController {
                     try await awaitPreparedEngine(id)
                     guard session.accepts(id, in: .recognizing), !Task.isCancelled else { return }
                     dictationLog.notice("Dictation recognition started")
-                    let text = try await engine.transcribe(audio)
+                    let result = try await engine.transcribeResult(audio)
+                    let text = result.text
                     dictationLog.notice("Dictation recognition finished, empty \(text.isEmpty)")
                     guard session.accepts(id, in: .recognizing), !Task.isCancelled else { return }
                     guard !text.isEmpty else {
                         session.transition(.ready, for: id)
                         return
                     }
+                    lastCorrectableResult = result.correctable ? result : nil
                     results.record(text, kind: .dictation)
                     let delivered = try await interaction.deliver?(text) ?? false
                     guard session.accepts(id, in: .recognizing), !Task.isCancelled else { return }
@@ -475,7 +478,7 @@ extension DictationController {
             // Quiet duration updates in 100 ms energy windows, so waiting 200 ms ensures at
             // least one post-release window was measured; 300 ms of quiet ends a last word.
             while waited < releaseTail, waited < .milliseconds(200) || recorder.trailingQuiet < 0.3 {
-                let step = min(Self.tailStep, releaseTail - waited)
+                let step = min(.milliseconds(50), releaseTail - waited)
                 try? await sleep(step)
                 guard !Task.isCancelled, session.id == id else { return }
                 waited += step
@@ -484,8 +487,6 @@ extension DictationController {
             stop()
         }
     }
-
-    private static let tailStep = Duration.milliseconds(50)
 
     private func meterLevel(_ id: UUID) {
         meter?.invalidate()

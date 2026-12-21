@@ -52,7 +52,10 @@ unless you explicitly choose a CLI engine in Settings.
 The **Copy Last Result** submenu keeps the latest Translation, Rewrite and
 Dictation separately, even after successful insertion. Unavailable results are
 dimmed. Results stay in memory until you quit; errors leave earlier results
-available. Copying is explicit and does not run the engine again.
+available. When insertion is unavailable, the result panel keeps **Copy**
+visible while long text scrolls and confirms the action with **Copied**.
+Copying is explicit and does not run the engine again. Press Escape or click
+the close button to dismiss the panel.
 
 - For dictation, turn on **Enable dictation** under **Settings > Dictation**.
   First setup downloads the model; later recognition works locally. The default
@@ -128,7 +131,14 @@ immediately.
   cached; switching is unavailable during recording or recognition. **Edit
   Vocabulary…** lets you list custom names or technical terms (passed as hints
   to Qwen3-ASR and Whisper, and matched phonetically after recognition across
-  all speech models) and `spoken -> written` phrase replacements.
+  all speech models) and `spoken -> written` phrase replacements. After a short
+  dictation error, fix the phrase in your editor and select the corrected text.
+  Choose **Services → Remember Correction** from the editor’s menu. Check
+  **Recognized** and **Correction**, then save. **Cancel** or Escape dismisses
+  the review. You can assign the service a keyboard shortcut in
+  macOS System Settings. **Edit Corrections…** also lets you enter a correction
+  or remove saved rules. Corrections stay on this Mac and apply when a future
+  short dictation produces the same phrase.
 
 - **Languages** (General): up to three pairs, and none is fine too (the menu
   then offers to add one). Each row has the two languages,
@@ -152,7 +162,7 @@ immediately.
   section. Then turn on **Polish translations
   and rewrites** to give both results a second pass for more natural wording.
   The switch starts off. The model runs on your Mac with any translation engine.
-  The activity indicator shows **Polishing** during the second pass.
+  The activity indicator shows **Polishing…** during the second pass.
   If the pass fails or changes detected numbers, links or language, the app uses
   the first result. App releases that include a new model revision update an
   existing download in the background. The previous revision remains available

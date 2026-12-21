@@ -39,13 +39,14 @@ checkout's caches intact.
 - **Build and assemble the app bundle:** `./build.sh` (`EDITION=direct`, the
   default). It builds an arm64-only release binary, copies it and `Resources/`
   into `Translate Like Me Dev.app` (`Translate Like Me.app` with `RELEASE=1`),
-  compiles the Icon Composer icon, and code-signs the bundle.
+  compiles the Icon Composer icon, registers the Remember Correction service,
+  and code-signs the bundle.
 - **Mac App Store and Bridge editions:** `EDITION=mas ./build.sh` compiles the
   app target with `TLM_EDITION=mas` (`-DAPP_STORE`, excluding `Updater.swift`
   and omitting `Sparkle.framework` linkage), strips `SU*` keys from `Info.plist`,
   embeds `Resources/PrivacyInfo.xcprivacy` (declaring `UserDefaults`,
   `FileTimestamp`, `DiskSpace`, and `SystemBootTime`),
-  registers `NSServices` (`translateSelectionService`, `rewriteSelectionService`),
+  registers Translate and Rewrite services alongside Remember Correction,
   stamps `com.wiltodelta.translatelikeme.mas` (`.mas.dev` when `RELEASE` is unset),
   normalizes bundle file permissions (`chmod -R a+rX`, avoiding `ITMS-90255` on
   `0600` provisioning profiles),
@@ -123,6 +124,8 @@ checkout's caches intact.
   newly available model in Translation and Manage Models.
   `CAPTURE_RESULTS_ONLY=1 CAPTURE_OUT=<dir> ./capture-screenshots.sh` checks
   the recovery submenu's empty, partial and full states.
+  `CAPTURE_POPUP_ONLY=1 CAPTURE_OUT=<dir> ./capture-screenshots.sh` renders short
+  and long results in the copy panel.
   `CAPTURE_VOCABULARY_ONLY=1 CAPTURE_OUT=<dir> ./capture-screenshots.sh` checks
   Dictation's empty and populated Vocabulary section, the Edit Vocabulary sheet
   and its Done and Escape dismissals; `CAPTURE_SKIP_BUILD=1` reuses an already

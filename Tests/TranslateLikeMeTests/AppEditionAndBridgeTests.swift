@@ -52,6 +52,24 @@ final class AppEditionAndBridgeTests: XCTestCase {
                        rightOption)
     }
 
+    func testResultCopiesOnlyOnRequestAndResetsFeedbackForTheNextPopup() {
+        var copied: [String] = []
+        let popup = PopupController(showsWindow: false, copyText: { copied.append($0) })
+        popup.showResult("Коммит готов.", kind: .dictation)
+        let firstID = popup.model.resultID
+        XCTAssertEqual(popup.model.resultKind, .dictation)
+        XCTAssertTrue(copied.isEmpty)
+        popup.model.action?.handler()
+        XCTAssertEqual(copied, ["Коммит готов."])
+        XCTAssertTrue(popup.model.copied)
+
+        popup.showResult("Коммит готов.", kind: .dictation)
+        XCTAssertNotEqual(popup.model.resultID, firstID)
+        XCTAssertFalse(popup.model.copied)
+        popup.showError("Test")
+        XCTAssertNil(popup.model.resultKind)
+    }
+
     func testSupportLinksAndEmptyClipboardPopupHelp() {
         XCTAssertEqual(AppEdition.privacyURL.absoluteString,
                        "https://wiltodelta.com/projects/translate-like-me/privacy/")

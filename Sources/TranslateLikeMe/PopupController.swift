@@ -12,6 +12,10 @@ final class PopupModel {
     var action: (title: String, handler: () -> Void)?
     // The body is taller than the capped popup, so part of it is below the fold.
     var overflows = false
+    var resultKind: PopupController.ResultKind?
+    var correction: PopupController.Correction?
+    var copied = false
+    var resultID = UUID()
 }
 
 // A floating, cursor-anchored popup for errors and for a translation that could
@@ -19,8 +23,19 @@ final class PopupModel {
 // across the full Liquid Glass tint range and arbitrary desktop content.
 struct PopupView: View {
     let model: PopupModel
+    let close: () -> Void
 
     var body: some View {
+        if let kind = model.resultKind {
+            ResultPopupView(model: model, kind: kind, close: close)
+        } else if let correction = model.correction {
+            CorrectionPopupView(correction: correction, action: model.action, close: close)
+        } else {
+            message
+        }
+    }
+
+    private var message: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(model.header)
                 .font(.caption.weight(.semibold))
@@ -47,6 +62,7 @@ struct PopupView: View {
                     .buttonStyle(.borderedProminent)
                     .primaryActionTint()
                     .controlSize(.small)
+                    .accessibilityIdentifier("popup-action")
                     // The panel never becomes key (it must not take focus from the
                     // app being translated in), and an inactive window draws a
                     // prominent button gray: keep the one action looking like one.
@@ -72,8 +88,11 @@ final class PopupController {
     let model = PopupModel()
     private let showsWindow: Bool
     private let openURL: @MainActor (URL) -> Void
+    private let copyText: @MainActor (String) -> Void
     private var panel: PopupPanel?
     private var clickMonitor: Any?
+    private var escapeShortcut: PopupEscapeShortcut?
+    private var savedDismissal: Task<Void, Never>?
 
     private let width: CGFloat = 460
     private let maxHeight: CGFloat = 520
@@ -82,9 +101,11 @@ final class PopupController {
     private let bodyChromeWithAction: CGFloat = 80
 
     init(showsWindow: Bool = true,
-         openURL: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }) {
+         openURL: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) },
+         copyText: @escaping @MainActor (String) -> Void = { SelectionService.copyToClipboard($0) }) {
         self.showsWindow = showsWindow
         self.openURL = openURL
+        self.copyText = copyText
     }
 
     func showError(_ message: String) {
@@ -135,12 +156,17 @@ final class PopupController {
 
         var header: String {
             switch self {
-            case .translation:
-                String(localized: "Couldn't safely replace the selection. Translation ready to copy.")
-            case .message:
-                String(localized: "Couldn't safely replace the selection. Message ready to copy.")
-            case .dictation:
-                String(localized: "Couldn't safely replace the selection. Dictation ready to copy.")
+            case .translation: String(localized: "Translation result")
+            case .message: String(localized: "Rewrite result")
+            case .dictation: String(localized: "Dictation result")
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .translation: "character.bubble"
+            case .message: "square.and.pencil"
+            case .dictation: "waveform"
             }
         }
     }
@@ -148,16 +174,44 @@ final class PopupController {
     // Skipped insertion leaves the clipboard as the user had it; Copy is an
     // explicit user action.
     func showResult(_ text: String, kind: ResultKind) {
-        model.header = kind.header
         model.body = text
         model.action = (String(localized: "Copy", comment: "Button that copies the result"), { [weak self] in
-            SelectionService.copyToClipboard(text)
-            self?.model.action = (String(localized: "Copied", comment: "The Copy button after a click"), {})
+            self?.copyText(text)
+            self?.model.copied = true
         })
-        present()
+        present(result: kind)
+    }
+
+    enum Correction: Equatable {
+        case review(recognized: String, written: String)
+        case saved
+    }
+
+    func showDictationCorrection(_ result: DictationResult, written: String) {
+        let correction = Correction.review(recognized: result.recognized, written: written)
+        model.action = (String(localized: "Remember Correction"), { [weak self] in
+            guard let self, self.model.correction == correction else { return }
+            DictationCorrectionStore.shared.remember(written, for: result)
+            self.model.action = nil
+            self.present(correction: .saved)
+            guard self.showsWindow else { return }
+            self.savedDismissal = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled else { return }
+                self?.hide()
+            }
+        })
+        present(correction: correction)
     }
 
     func hide() {
+        escapeShortcut = nil
+        savedDismissal?.cancel()
+        savedDismissal = nil
+        if model.correction != nil {
+            model.action = nil
+            model.correction = nil
+        }
         if let clickMonitor {
             NSEvent.removeMonitor(clickMonitor)
             self.clickMonitor = nil
@@ -165,21 +219,54 @@ final class PopupController {
         panel?.orderOut(nil)
     }
 
-    private func present() {
+    private func present(result: ResultKind? = nil, correction: Correction? = nil) {
+        savedDismissal?.cancel()
+        savedDismissal = nil
+        model.resultKind = result
+        model.correction = correction
+        if result != nil { model.resultID = UUID() }
+        model.copied = false
         guard showsWindow else { return }
         let panel = ensurePanel()
-
-        let bodyHeight = measuredBodyHeight(model.body)
-        let chrome = model.action == nil ? bodyChrome : bodyChromeWithAction
+        let mouse = NSEvent.mouseLocation
+        let visibleFrame = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main)?.visibleFrame
+        let preferredWidth = result == nil && correction == nil ? width : ResultPopupView.preferredWidth
+        let panelWidth = min(preferredWidth, (visibleFrame?.width ?? preferredWidth + 16) - 16)
+        let heightLimit = min(maxHeight, (visibleFrame?.height ?? maxHeight + 16) - 16)
+        let naturalHeight: CGFloat
+        switch correction {
+        case .review(let recognized, let written):
+            naturalHeight = CorrectionPopupView.reviewChrome
+                + measuredBodyHeight(recognized, width: panelWidth, result: true)
+                + measuredBodyHeight(written, width: panelWidth, result: true)
+        case .saved:
+            naturalHeight = CorrectionPopupView.savedHeight
+        case nil:
+            let chrome = result == nil ? (model.action == nil ? bodyChrome : bodyChromeWithAction)
+                : ResultPopupView.chromeHeight
+            naturalHeight = measuredBodyHeight(model.body, width: panelWidth, result: result != nil) + chrome
+        }
         // Only as tall as the content (HIG Popovers: "Avoid making a popover too
         // big"), capped so a long translation scrolls.
-        let total = min(bodyHeight + chrome, maxHeight)
-        model.overflows = bodyHeight + chrome > maxHeight
-        panel.setContentSize(NSSize(width: width, height: total))
+        let total = min(naturalHeight, heightLimit)
+        model.overflows = naturalHeight > heightLimit
+        let previousFrame = panel.frame
+        panel.setContentSize(NSSize(width: panelWidth, height: total))
 
-        positionNearCursor(panel)
+        if correction == .saved {
+            panel.setFrameTopLeftPoint(NSPoint(x: previousFrame.minX, y: previousFrame.maxY))
+        } else {
+            position(panel, near: mouse, in: visibleFrame)
+        }
         panel.orderFrontRegardless()
         installClickMonitor()
+        if result != nil || correction != nil {
+            if escapeShortcut == nil {
+                escapeShortcut = PopupEscapeShortcut { [weak self] in self?.hide() }
+            }
+        } else {
+            escapeShortcut = nil
+        }
     }
 
     private func ensurePanel() -> PopupPanel {
@@ -197,7 +284,7 @@ final class PopupController {
         panel.backgroundColor = .clear
         panel.isMovableByWindowBackground = true
 
-        let hosting = NSHostingView(rootView: PopupView(model: model))
+        let hosting = NSHostingView(rootView: PopupView(model: model, close: { [weak self] in self?.hide() }))
         hosting.autoresizingMask = [.width, .height]
         hosting.frame = panel.contentView?.bounds ?? .zero
         panel.contentView = hosting
@@ -206,23 +293,22 @@ final class PopupController {
         return panel
     }
 
-    private func measuredBodyHeight(_ text: String) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+    private func measuredBodyHeight(_ text: String, width: CGFloat, result: Bool) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: result ? ResultPopupView.textSize : NSFont.systemFontSize)
+        let inset = result ? 2 * (ResultPopupView.panelPadding + ResultPopupView.bodyPadding) : 24
         let bounds = (text as NSString).boundingRect(
-            with: NSSize(width: width - 24, height: .greatestFiniteMagnitude),
+            with: NSSize(width: width - inset, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
             attributes: [.font: font]
         )
         return ceil(bounds.height)
     }
 
-    private func positionNearCursor(_ panel: NSPanel) {
-        let mouse = NSEvent.mouseLocation
+    private func position(_ panel: NSPanel, near mouse: NSPoint, in visibleFrame: NSRect?) {
         let size = panel.frame.size
         var origin = NSPoint(x: mouse.x + 12, y: mouse.y - size.height - 12)
 
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main {
-            let visible = screen.visibleFrame
+        if let visible = visibleFrame {
             if origin.x + size.width > visible.maxX { origin.x = visible.maxX - size.width - 8 }
             if origin.x < visible.minX { origin.x = visible.minX + 8 }
             if origin.y < visible.minY { origin.y = mouse.y + 12 }

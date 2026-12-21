@@ -7,8 +7,14 @@ private let recognitionLog = Logger.app("dictation")
 
 protocol DictationRecognizing: Sendable {
     func prepare(model: DictationModel, download: Bool, progress: @escaping @Sendable (Double) -> Void) async throws
-    func transcribe(_ audio: URL) async throws -> String
+    func transcribeResult(_ audio: URL) async throws -> DictationResult
     func unload() async
+}
+
+extension DictationRecognizing {
+    func transcribe(_ audio: URL) async throws -> String {
+        try await transcribeResult(audio).text
+    }
 }
 
 enum DictationAudioLoader {
@@ -37,6 +43,7 @@ actor DictationEngine: DictationRecognizing {
     private let loadAudio: @Sendable (URL) throws -> [Float]
     private let destinationContext: @Sendable () async -> String
     private let vocabulary: @Sendable () -> DictationVocabulary
+    private let corrections: @Sendable () -> [String: String]
 
     init(
         directory: URL? = nil,
@@ -47,7 +54,8 @@ actor DictationEngine: DictationRecognizing {
         loadAudio: @escaping @Sendable (URL) throws -> [Float] = { try DictationAudioLoader.load($0) },
         availableStorage: (@Sendable (URL) throws -> Int64)? = nil,
         destinationContext: @escaping @Sendable () async -> String = { "" },
-        vocabulary: @escaping @Sendable () -> DictationVocabulary = { .empty }
+        vocabulary: @escaping @Sendable () -> DictationVocabulary = { .empty },
+        corrections: @escaping @Sendable () -> [String: String] = { [:] }
     ) {
         self.directory = directory
         self.waitForFiles = waitForFiles
@@ -56,6 +64,7 @@ actor DictationEngine: DictationRecognizing {
         self.loadAudio = loadAudio
         self.destinationContext = destinationContext
         self.vocabulary = vocabulary
+        self.corrections = corrections
     }
 
     private enum Runtime {
@@ -181,18 +190,20 @@ actor DictationEngine: DictationRecognizing {
         return (samples, isShort)
     }
 
-    func transcribe(_ audio: URL) async throws -> String {
+    func transcribeResult(_ audio: URL) async throws -> DictationResult {
         guard let runtime, let speechDetector else { throw DictationError.notReady }
         working = true
         defer { working = false }
         let rawSamples = try loadAudio(audio)
-        guard let normalizedSamples = try Self.validateAndNormalize(rawSamples) else { return "" }
+        guard let normalizedSamples = try Self.validateAndNormalize(rawSamples) else {
+            return DictationResult(recognized: "", text: "")
+        }
         let activeVocabulary = vocabulary()
         let contextTask = runtime.isQwen ? Task.detached { [destinationContext] in await destinationContext() } : nil
         defer { contextTask?.cancel() }
         guard let speech = try speechDetector.detectSpeech(in: normalizedSamples) else {
             recognitionLog.notice("Dictation decoding skipped: speech detector rejected the audio")
-            return ""
+            return DictationResult(recognized: "", text: "")
         }
         let trimmed = Self.trimAndPad(
             normalizedSamples,
@@ -201,13 +212,14 @@ actor DictationEngine: DictationRecognizing {
             isQwen: runtime.isQwen
         )
         try Task.checkCancellation()
-        return try await recognize(
+        let text = try await recognize(
             trimmed.samples,
             runtime: runtime,
             isShortUtterance: trimmed.isShort,
             contextTask: contextTask,
             vocabulary: activeVocabulary
         )
+        return DictationCorrections.result(for: text, activeSamples: speech.activeSamples, corrections: corrections)
     }
 
     private struct FinalizeReply: Decodable {
@@ -261,7 +273,9 @@ actor DictationEngine: DictationRecognizing {
         let reply: FinalizeReply = try FFIBridge.callDict("dictation.pipeline", rawParams)
         return reply.text
     }
+}
 
+extension DictationEngine {
     static var detectorModel: String {
         DictationModel.turbo.staticInfo?.detectorModel ?? "silero-vad-unified-256ms-v6.2.1.mlmodelc"
     }

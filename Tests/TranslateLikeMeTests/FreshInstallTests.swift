@@ -278,7 +278,10 @@ private final class FreshInstallEngine: DictationRecognizing {
     func prepare(model: DictationModel, download: Bool, progress: @escaping @Sendable (Double) -> Void) async throws {
         preparations += 1
     }
-    func transcribe(_ audio: URL) async throws -> String { transcriptions += 1; return "" }
+    func transcribeResult(_ audio: URL) async throws -> DictationResult {
+        transcriptions += 1
+        return DictationResult(recognized: "", text: "")
+    }
     func unload() async {}
 }
 

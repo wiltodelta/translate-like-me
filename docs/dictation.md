@@ -151,6 +151,17 @@ pass (with Turkic `İ`/`ı` casefolding and unspaced-script matching across CJK,
 Lao, Tibetan, Myanmar, and Khmer), and normalizes split/hyphenated compounds,
 phonetic homophones, and cross-script transliterations or inflections via
 `DictationVocabularyFuzzy` across all three models.
+**Services → Remember Correction** accepts the explicitly selected corrected text
+from the editor and shows separate **Recognized** and **Correction** rows.
+**Remember Correction** saves and briefly confirms the change. **Cancel** or
+Escape closes the review without saving. The send-only service runs in both
+editions and leaves the selection in place.
+**Edit Corrections…** also uses the latest eligible result to remember a confirmed
+replacement in the local defaults. `DictationCorrections.result` checks active
+speech duration and looks up the whole finalized transcript, ignoring case,
+outer punctuation, and whitespace differences. A learned correction is applied
+once before result history and delivery, for every backend. The sheet retains
+the original recognition for updating or removing the rule.
 Interrupted first preparation restarts after the cancelled task unwinds. The
 controller stays preparing until assets are ready; termination suppresses that retry.
 Holding the dictation shortcut during preparation shows a wait prompt. The same

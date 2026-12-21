@@ -40,6 +40,24 @@ final class SystemServicesProvider: NSObject {
         }
     }
 
+    @objc func rememberDictationCorrectionService(
+        _ pasteboard: NSPasteboard,
+        userData: String,
+        error: AutoreleasingUnsafeMutablePointer<NSString?>
+    ) {
+        let dictation = DictationController.shared
+        guard !dictation.isActive, let result = dictation.lastCorrectableResult else {
+            error.pointee = String(localized: "Dictate a short phrase first.") as NSString
+            return
+        }
+        guard let written = DictationCorrections.selectedCorrection(pasteboard.string(forType: .string), for: result)
+        else {
+            error.pointee = String(localized: "Select the corrected phrase and try again.") as NSString
+            return
+        }
+        PopupController.shared.showDictationCorrection(result, written: written)
+    }
+
     func performService(on pasteboard: NSPasteboard,
                         kind: PopupController.ResultKind,
                         error: AutoreleasingUnsafeMutablePointer<NSString?>?,

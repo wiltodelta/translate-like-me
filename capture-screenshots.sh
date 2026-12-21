@@ -89,6 +89,7 @@ fi
 # CAPTURE_ACTIVITY_ONLY=1 captures translation, Rewrite, polishing and dictation indicators.
 # CAPTURE_RESULTS_ONLY=1 with CAPTURE_OUT=<dir> checks empty, partial and full
 # recovery submenus. Its synthetic launch fixtures never call a model or record audio.
+# CAPTURE_POPUP_ONLY=1 with CAPTURE_OUT=<dir> renders the short and long copy panels.
 
 # --- Build ----------------------------------------------------------------------
 
@@ -502,6 +503,7 @@ launch() {
     fi
     if [ -n "${4:-}" ]; then arguments+=(-lastResultsPreview "$4"); fi
     if [ -n "${5:-}" ]; then arguments+=(-activityPreview "$5"); fi
+    if [ -n "${6:-}" ]; then arguments+=(-resultPopupPreview "$6"); fi
     if [ "${CAPTURE_INCOMPATIBLE_EFFORT:-0}" = 1 ]; then
         arguments+=(-harnessModel.anthropic opus -harnessEffort.anthropic synthetic-unsupported)
     fi
@@ -942,7 +944,28 @@ capture_vocabulary() {
     capture_settings "$title" "dictation-populated$2"
 }
 
+capture_result_popup() {
+    CURRENT_DARK="$1"
+    appearance "set dark mode to $1" >/dev/null
+    sleep 2
+    if [ "${CAPTURE_APPEARANCE:-both}" != current ]; then helper pointer 160 180; fi
+    local state frame SX SY SW SH
+    for state in short long; do
+        launch 3 settings local "" "" "$state"
+        for _ in $(seq 1 30); do
+            frame=$(helper front-window "$PID")
+            [ -z "$frame" ] || break
+            sleep 0.2
+        done
+        [ -n "$frame" ] || { echo "The result popup did not open." >&2; return 1; }
+        read -r SX SY SW SH <<<"$frame"
+        show_backdrop "$SX" "$SY" "$SW" "$SH"
+        capture_frame "copy-result-$state$2" "$SX" "$SY" "$SW" "$SH"
+    done
+}
+
 capture_all() {
+    if [ "${CAPTURE_POPUP_ONLY:-0}" = 1 ]; then capture_result_popup "$1" "$2"; return; fi
     if [ "${CAPTURE_PROVIDERS_ONLY:-0}" = 1 ]; then capture_providers "$1" "$2"; return; fi
     if [ "${CAPTURE_ACTIVITY_ONLY:-0}" = 1 ]; then capture_activity "$1" "$2"; return; fi
     if [ "${CAPTURE_MODELS_ONLY:-0}" = 1 ]; then capture_models "$1" "$2"; return; fi

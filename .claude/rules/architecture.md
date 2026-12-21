@@ -44,7 +44,8 @@ Read before editing this domain.
   disabled, beside "Up to 3 pairs". The popup (`PopupController`) stays a cursor-anchored
   panel that never becomes key, so its Copy / Open Settings buttons are
   deliberately not keyboard-reachable: taking focus would steal the field the
-  user is typing in. A skipped insertion leaves the result available through Copy,
+  user is typing in. Result and correction panels register Escape while visible
+  (`PopupEscapeShortcut`) without making the panel key. A skipped insertion leaves the result available through Copy,
   without overwriting a newer user copy. `LastResults` retains one nonempty
   completed result per `PopupController.ResultKind` in memory, before paste;
   failures and cancellations keep the earlier result. StatusMenu's Copy Last
@@ -322,7 +323,8 @@ Read before editing this domain.
   hides Sparkle and CLI pickers, never prompts for Accessibility itself
   (`OnboardingFlow.requiresAccessibility == false`), defaults dictation to `⌥⌘K`
   via Carbon `kEventHotKeyPressed`/`kEventHotKeyReleased`, exposes `NSServices`
-  (`SystemServicesProvider`), and falls back to clipboard/popup without a helper
+  (`SystemServicesProvider`, including the send-only correction service shared with Direct),
+  and falls back to clipboard/popup without a helper
   (showing `Support` and `Privacy Policy` in `General > About`, calm support
   links to `AppEdition.supportURL` in the `Languages`, `Rewrite` and `Dictation`
   footers while `showsDirectInsertionHelp` is true, and `PopupController`'s

@@ -29,6 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if preview == "all" {
                 LastResults.shared.record("The rewritten message is ready.", kind: .message)
                 LastResults.shared.record("These are spoken notes.", kind: .dictation)
+            } else if preview == "correction" {
+                DictationController.shared.previewCorrection(
+                    DictationResult(recognized: "Комет и пуш.", text: "Комет и пуш.", correctable: true)
+                )
             }
         }
         setUpStatusItem()
@@ -87,6 +91,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 ActivityIndicator.translation.hide()
             }
             if preview == "polishing" { ActivityIndicator.translation.showPolishing() }
+        }
+        if Bundle.main.bundleIdentifier == "com.wiltodelta.translatelikeme.dev",
+           let preview = UserDefaults.standard.string(forKey: "resultPopupPreview") {
+            let kind: PopupController.ResultKind = switch preview {
+            case "translation": .translation
+            case "rewrite": .message
+            default: .dictation
+            }
+            let sample = "Коммит готов. Проверь, пожалуйста, тесты и отправь изменения в основную ветку."
+            let text = preview == "long" ? Array(repeating: sample, count: 30).joined(separator: "\n\n") : sample
+            PopupController.shared.showResult(text, kind: kind)
         }
         if let preview = dictationPreview, preview != "settings" {
             let phase: DictationSession.Phase = switch preview {

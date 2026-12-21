@@ -4,13 +4,31 @@ import SwiftUI
 struct DictationSettingsView: View {
     @Bindable var store: SettingsStore
     @State private var dictation = DictationController.shared
+    @State private var correctionStore = DictationCorrectionStore.shared
+    @State private var correctionResult: DictationResult?
+    @State private var editingCorrections = false
 
     var body: some View {
+        @Bindable var correctionStore = correctionStore
         Form {
             DictationSetupSections(store: store, dictation: dictation)
             DictationVocabularySection(vocabulary: $store.dictationVocabulary)
+            Section {
+                Button("Edit Corrections…") {
+                    correctionResult = dictation.lastCorrectableResult
+                    editingCorrections = true
+                }
+                .disabled(dictation.lastCorrectableResult == nil && correctionStore.corrections.isEmpty)
+                .accessibilityIdentifier("edit-dictation-corrections")
+            } footer: {
+                Text("Correct your latest short dictation to remember it on this Mac.")
+                    .foregroundStyle(Color.secondaryText)
+            }
         }
         .settingsPane()
+        .sheet(isPresented: $editingCorrections) {
+            DictationCorrectionsEditor(result: correctionResult, store: correctionStore)
+        }
     }
 }
 
