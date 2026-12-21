@@ -276,6 +276,7 @@ steps of the same release, including when only Direct or Bridge changed.
    or create a version if none is pending. Write What's New for each
    storefront locale from the changes since the last **store** version.
    Exclude Sparkle and Bridge-only changes. Check the inherited screenshots,
+   [en-US listing and capture scenarios](app-store/capture.md),
    review instructions, privacy and export compliance, attach the processed
    build and preserve automatic release after approval.
 5. Add that version to the review submission and submit it. Read back the
