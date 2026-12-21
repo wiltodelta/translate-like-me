@@ -72,8 +72,8 @@ final class DictationControllerTests: XCTestCase {
             let controller = DictationController(enabled: true, engine: engine, recorder: recorder,
                 interaction: DictationInteraction(endCapture: {}, showError: { _ in },
                                                   showResult: { shown.append($0) }, deliver: {
-                    XCTAssertEqual(results[.dictation], $0, "Retain before attempting delivery")
-                    deliveries.append($0)
+                    XCTAssertEqual(results[.dictation], $0.text, "Retain before attempting delivery")
+                    deliveries.append($0.text)
                     XCTAssertTrue(TranslationActivity.shared.isBusy, "Capture owns activity through delivery")
                     return delivered
                 }), results: results, saveModel: { _ in })

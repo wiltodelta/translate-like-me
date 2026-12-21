@@ -92,7 +92,7 @@ final class PopupController {
     private var panel: PopupPanel?
     private var clickMonitor: Any?
     private var escapeShortcut: PopupEscapeShortcut?
-    private var savedDismissal: Task<Void, Never>?
+    private var dismissalTask: Task<Void, Never>?
 
     private let width: CGFloat = 460
     private let maxHeight: CGFloat = 520
@@ -183,31 +183,46 @@ final class PopupController {
     }
 
     enum Correction: Equatable {
-        case review(recognized: String, written: String)
+        case review(recognized: String, written: String, automatic: Bool)
         case saved
     }
 
-    func showDictationCorrection(_ result: DictationResult, written: String) {
-        let correction = Correction.review(recognized: result.recognized, written: written)
+    func suggestDictationCorrection(_ result: DictationResult, written: String) {
+        guard panel?.isVisible != true else { return }
+        showDictationCorrection(result, written: written, automatic: true)
+    }
+
+    func dismissAutomaticCorrection() {
+        if case .review(_, _, true) = model.correction { hide() }
+    }
+
+    func showDictationCorrection(_ result: DictationResult, written: String, automatic: Bool = false) {
+        let correction = Correction.review(recognized: automatic ? result.text : result.recognized,
+                                           written: written, automatic: automatic)
         model.action = (String(localized: "Remember Correction"), { [weak self] in
             guard let self, self.model.correction == correction else { return }
             DictationCorrectionStore.shared.remember(written, for: result)
             self.model.action = nil
             self.present(correction: .saved)
-            guard self.showsWindow else { return }
-            self.savedDismissal = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(3))
-                guard !Task.isCancelled else { return }
-                self?.hide()
-            }
+            self.dismissAfter(.seconds(3))
         })
         present(correction: correction)
+        if automatic { dismissAfter(.seconds(10)) }
+    }
+
+    private func dismissAfter(_ delay: Duration) {
+        guard showsWindow else { return }
+        dismissalTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            self?.hide()
+        }
     }
 
     func hide() {
         escapeShortcut = nil
-        savedDismissal?.cancel()
-        savedDismissal = nil
+        dismissalTask?.cancel()
+        dismissalTask = nil
         if model.correction != nil {
             model.action = nil
             model.correction = nil
@@ -220,8 +235,8 @@ final class PopupController {
     }
 
     private func present(result: ResultKind? = nil, correction: Correction? = nil) {
-        savedDismissal?.cancel()
-        savedDismissal = nil
+        dismissalTask?.cancel()
+        dismissalTask = nil
         model.resultKind = result
         model.correction = correction
         if result != nil { model.resultID = UUID() }
@@ -235,7 +250,7 @@ final class PopupController {
         let heightLimit = min(maxHeight, (visibleFrame?.height ?? maxHeight + 16) - 16)
         let naturalHeight: CGFloat
         switch correction {
-        case .review(let recognized, let written):
+        case .review(let recognized, let written, _):
             naturalHeight = CorrectionPopupView.reviewChrome
                 + measuredBodyHeight(recognized, width: panelWidth, result: true)
                 + measuredBodyHeight(written, width: panelWidth, result: true)
@@ -255,6 +270,8 @@ final class PopupController {
 
         if correction == .saved {
             panel.setFrameTopLeftPoint(NSPoint(x: previousFrame.minX, y: previousFrame.maxY))
+        } else if case .review(_, _, true) = correction, let visibleFrame {
+            panel.setFrameOrigin(NSPoint(x: visibleFrame.midX - panelWidth / 2, y: visibleFrame.minY + 24))
         } else {
             position(panel, near: mouse, in: visibleFrame)
         }

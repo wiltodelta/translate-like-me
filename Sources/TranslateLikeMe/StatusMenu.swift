@@ -42,7 +42,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         // The features in the order they chain, as the README and onboarding
         // tell them: dictate, polish the notes, translate the message.
         menu.addItem(.sectionHeader(title: String(localized: "Dictate at cursor")))
-        menu.addItem(dictateItem(dictation()))
+        let controller = dictation()
+        menu.addItem(dictateItem(controller))
+        let correction = item(String(localized: "Correct Last Dictation…"), action: #selector(editLastDictation))
+        correction.isEnabled = !controller.isActive && controller.lastCorrectableResult != nil
+        menu.addItem(correction)
 
         menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: String(localized: "Rewrite selection")))
@@ -170,6 +174,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     @objc private func cancelDictation() { dictation().cancel() }
+
+    @objc private func editLastDictation() {
+        NotificationCenter.default.post(name: .editLastDictation, object: nil)
+    }
 
     // Always show all three actions so availability never changes their order.
     func lastResultsItem() -> NSMenuItem {

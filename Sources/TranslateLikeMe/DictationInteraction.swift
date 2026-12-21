@@ -6,13 +6,27 @@ struct DictationInteraction {
     var showCapture: () -> Void = {}
     // Returns whether the text reached the focused app; nil never pastes (tests).
     // Main actor: the Paste key lookup reads Text Input Sources, which trap elsewhere.
-    var deliver: (@MainActor (String) async throws -> Bool)?
+    var deliver: (@MainActor (DictationResult) async throws -> Bool)?
 
     static let live = DictationInteraction(endCapture: { DictationIndicator.shared.hide() },
        showError: { PopupController.shared.showError($0) },
        showResult: { PopupController.shared.showResult($0, kind: .dictation) },
-       showCapture: { DictationIndicator.shared.show() },
-       deliver: { try await deliverAtFocus($0) })
+       showCapture: {
+           DictationEditMonitor.shared.stop()
+           PopupController.shared.dismissAutomaticCorrection()
+           DictationIndicator.shared.show()
+       },
+       deliver: { try await deliverAndObserve($0) })
+
+    static func deliverAndObserve(_ result: DictationResult) async throws -> Bool {
+        let monitor = DictationEditMonitor.shared
+        let destination = result.correctable && AppEdition.current == .direct ? monitor.destination() : nil
+        let delivered = try await deliverAtFocus(result.text)
+        if delivered, !Task.isCancelled, let destination {
+            monitor.observe(destination, result: result)
+        }
+        return delivered
+    }
 
     private static func deliverAtFocus(_ text: String) async throws -> Bool {
         let vocabulary = DictationVocabulary.cached(for: Settings.dictationVocabulary)

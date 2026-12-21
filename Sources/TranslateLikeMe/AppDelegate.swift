@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var settingsWindow: NSWindow?
     private var settingsTabs: SettingsTabViewController?
     private var onboardingWindow: NSWindow?
+    private var correctionWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -51,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let pane = note.object as? SettingsPane
             MainActor.assumeIsolated { self?.showSettings(pane: pane) }
         }
+        observeLastDictationCommand()
 
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
@@ -103,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let text = preview == "long" ? Array(repeating: sample, count: 30).joined(separator: "\n\n") : sample
             PopupController.shared.showResult(text, kind: kind)
         }
+        previewAutomaticCorrection()
         if let preview = dictationPreview, preview != "settings" {
             let phase: DictationSession.Phase = switch preview {
             case "preparing": .preparing
@@ -191,6 +194,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         settingsWindow.map(show)
     }
 
+    private func previewAutomaticCorrection() {
+        guard Bundle.main.bundleIdentifier == "com.wiltodelta.translatelikeme.dev",
+              UserDefaults.standard.string(forKey: "lastResultsPreview") == "automaticCorrection"
+        else { return }
+        let result = DictationResult(recognized: "Комет и пуш.", text: "Комет и пуш.", correctable: true)
+        DictationController.shared.previewCorrection(result)
+        Task { _ = try? await DictationInteraction.deliverAndObserve(result) }
+    }
+
+    private func observeLastDictationCommand() {
+        NotificationCenter.default.addObserver(
+            forName: .editLastDictation, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showLastDictationEditor() }
+        }
+    }
+
+    private func showLastDictationEditor() {
+        if let correctionWindow {
+            show(correctionWindow)
+            return
+        }
+        let dictation = DictationController.shared
+        guard !dictation.isActive, let result = dictation.lastCorrectableResult else { return }
+        DictationEditMonitor.shared.stop()
+        PopupController.shared.dismissAutomaticCorrection()
+        let window = NSWindow(contentViewController: NSHostingController(rootView:
+            LastDictationEditor(result: result, close: { [weak self] in self?.correctionWindow?.close() })
+        ))
+        window.styleMask = [.titled, .closable]
+        window.title = String(localized: "Correct Last Dictation")
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.center()
+        correctionWindow = window
+        show(window)
+    }
+
     // An accessory app must briefly become regular to show and focus a window.
     private func show(_ window: NSWindow) {
         NSApp.setActivationPolicy(.regular)
@@ -204,7 +245,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if closing === onboardingWindow {
             onboardingWindow = nil
         }
-        let stillOpen = [settingsWindow, onboardingWindow].contains { $0 !== closing && $0?.isVisible == true }
+        if closing === correctionWindow { correctionWindow = nil }
+        let stillOpen = [settingsWindow, onboardingWindow, correctionWindow].contains {
+            $0 !== closing && $0?.isVisible == true
+        }
         if !stillOpen { NSApp.setActivationPolicy(.accessory) }
     }
 

@@ -289,7 +289,7 @@ final class DictationController {
                     }
                     lastCorrectableResult = result.correctable ? result : nil
                     results.record(text, kind: .dictation)
-                    let delivered = try await interaction.deliver?(text) ?? false
+                    let delivered = try await interaction.deliver?(result) ?? false
                     guard session.accepts(id, in: .recognizing), !Task.isCancelled else { return }
                     if !delivered { interaction.showResult(text) }
                     session.transition(.ready, for: id)

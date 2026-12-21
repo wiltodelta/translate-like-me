@@ -151,6 +151,12 @@ pass (with Turkic `İ`/`ı` casefolding and unspaced-script matching across CJK,
 Lao, Tibetan, Myanmar, and Khmer), and normalizes split/hyphenated compounds,
 phonetic homophones, and cross-script transliterations or inflections via
 `DictationVocabularyFuzzy` across all three models.
+After confirmed insertion, the Direct edition can briefly watch the same
+Accessibility text field for an edit to the inserted short phrase.
+`DictationEditMonitor` checks the surrounding text and shows a nonactivating
+suggestion after the edit settles. Continued typing, a different field, or a
+change outside the inserted phrase ends observation. Saving is explicit.
+**Correct Last Dictation…** in the menu bar opens an editor in both editions.
 **Services → Remember Correction** accepts the explicitly selected corrected text
 from the editor and shows separate **Recognized** and **Correction** rows.
 **Remember Correction** saves and briefly confirms the change. **Cancel** or

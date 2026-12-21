@@ -2,6 +2,16 @@ import XCTest
 @testable import TranslateLikeMe
 
 final class DictationCorrectionsTests: XCTestCase {
+    func testEditMustChangeOnlyTheInsertedPhrase() {
+        let result = DictationResult(recognized: "Комет и пуш.", text: "Комет и пуш.", correctable: true)
+        let span = DictationEditSpan(prefix: "✅ A\n", suffix: "\nB")
+        XCTAssertEqual(span.replacement(in: "✅ A\nКоммит и пуш.\nB"), "Коммит и пуш.")
+        XCTAssertNil(span.replacement(in: "✅ C\nКоммит и пуш.\nB"))
+        XCTAssertNil(span.replacement(in: "✅ A\nКоммит и пуш.\nC"))
+        XCTAssertNil(span.correction(from: "Комет и пуш. Потом тесты.", for: result))
+        XCTAssertNil(span.correction(from: "КОМЕТ И ПУШ!", for: result))
+    }
+
     func testConfirmedCorrectionUsesWholeShortTranscriptAndRetainsOriginal() {
         let corrections = ["комет и пуш": "Коммит и пуш", "коммит и пуш": "git push"]
         let result = DictationCorrections.result(for: "«КОМЕТ  И ПУШ!»", activeSamples: 24_000) { corrections }

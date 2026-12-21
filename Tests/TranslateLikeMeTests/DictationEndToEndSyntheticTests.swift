@@ -204,9 +204,9 @@ private final class E2EHarness {
             showError: { events.errors.append($0) },
             showResult: { events.popupResults.append($0) },
             showCapture: {},
-            deliver: { text in
+            deliver: { result in
                 try await SyntheticNamedBoardPaste.deliver(
-                    text: text,
+                    text: result.text,
                     pid: pid,
                     board: board,
                     triggerPaste: { helper.pasteFromBoard() }

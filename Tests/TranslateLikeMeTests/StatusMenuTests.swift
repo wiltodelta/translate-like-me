@@ -28,7 +28,8 @@ final class StatusMenuTests: XCTestCase {
         XCTAssertEqual(items.filter(\.isSectionHeader).map(\.title),
                        ["Dictate at cursor", "Rewrite selection", "Translate selection"])
         XCTAssertEqual(items.first?.title, "Dictate at cursor")
-        XCTAssertEqual(rows(after: "Dictate at cursor", in: items).map(\.title), ["Set Up Dictation…"])
+        XCTAssertEqual(rows(after: "Dictate at cursor", in: items).map(\.title),
+                       ["Set Up Dictation…", "Correct Last Dictation…"])
         XCTAssertEqual(rows(after: "Rewrite selection", in: items).map(\.title), ["Add a Rewrite Preset…"])
 
         Settings.rewritePresets = [RewritePreset(name: "Work", shortcut: nil)]

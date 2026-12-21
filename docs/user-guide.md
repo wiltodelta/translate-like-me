@@ -132,12 +132,13 @@ immediately.
   Vocabulary…** lets you list custom names or technical terms (passed as hints
   to Qwen3-ASR and Whisper, and matched phonetically after recognition across
   all speech models) and `spoken -> written` phrase replacements. After a short
-  dictation error, fix the phrase in your editor and select the corrected text.
-  Choose **Services → Remember Correction** from the editor’s menu. Check
-  **Recognized** and **Correction**, then save. **Cancel** or Escape dismisses
-  the review. You can assign the service a keyboard shortcut in
-  macOS System Settings. **Edit Corrections…** also lets you enter a correction
-  or remove saved rules. Corrections stay on this Mac and apply when a future
+  dictation error, fix the phrase in your editor. In the Direct edition, a
+  supported text field can trigger a **Remember this correction?** panel.
+  Review the two phrases and save, or choose **Skip**. The panel also goes away
+  if you ignore it. Use **Correct Last Dictation…** in the menu bar to enter the
+  fix yourself. You can also select the corrected text and use
+  **Services → Remember Correction** or manage saved rules under
+  **Edit Corrections…**. Corrections stay on this Mac and apply when a future
   short dictation produces the same phrase.
 
 - **Languages** (General): up to three pairs, and none is fine too (the menu
