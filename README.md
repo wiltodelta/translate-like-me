@@ -16,7 +16,7 @@ offline. Optional cloud engines in the direct download require their own sign-in
 
 Requires a Mac with Apple silicon and macOS 15 or later.
 
-[![Download on the Mac App Store](docs/mac-app-store.svg)](https://apps.apple.com/us/app/translate-like-me/id6836458723)
+[![Download on the Mac App Store](docs/mac-app-store.svg)](https://apps.apple.com/app/apple-store/id6836458723?pt=129506087&ct=tlm_github&mt=8)
 
 The Mac App Store edition replaces selections through macOS Services. For
 dictation, copy the result and paste it where you write. The shortcuts and
