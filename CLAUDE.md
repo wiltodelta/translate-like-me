@@ -67,15 +67,16 @@ preparation, preview, approval and live verification.
 
 ## Code quality
 
-- `bash maintain.sh` is the gate: `cargo fmt --all -- --check`, 500-line file cap
+- `bash maintain.sh` is the two-tier gate: `cargo fmt --all -- --check`, 500-line file cap
   across `crates/*.rs` (split growing concerns into sibling modules instead of
   compressing code), `cargo clippy --workspace --all-targets -- -D warnings`,
-  `osv-scanner --lockfile=Cargo.lock` (fatal, zero ignored advisories),
-  `cargo test --workspace`, `target/swift-ffi/libtlm_ffi.a` refresh,
-  `swiftlint lint --fix && swiftlint lint --strict --quiet`, `swift test`, and
-  `./build.sh`. Standalone `swift build` / `swift test` links
-  `target/swift-ffi/libtlm_ffi.a`, so refresh that archive (`cargo build --release
-  --target aarch64-apple-darwin -p tlm-ffi && cp
+  `cargo test --workspace`, `target/swift-ffi/libtlm_ffi.a` refresh (rebuilt
+  when `crates/` or `Cargo.lock` changed, the archive is absent, or `--release`
+  is passed), `swiftlint lint --fix && swiftlint lint --strict --quiet`, `swift
+  test`, `./build.sh`, and fix-aware `osv-scanner --lockfile=Cargo.lock` on
+  `Cargo.lock` diffs or `--release` (`GATE_RELEASE=1`). Standalone `swift build`
+  / `swift test` links `target/swift-ffi/libtlm_ffi.a`, so refresh that archive
+  (`cargo build --release --target aarch64-apple-darwin -p tlm-ffi && cp
   target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a`,
   or `./build.sh`) after Rust edits.
 - Pass PCM buffers across `CTlmFFI` via binary `float *` slices (`audio_ffi.rs`),
