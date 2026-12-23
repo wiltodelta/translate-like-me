@@ -18,9 +18,10 @@ Requires a Mac with Apple silicon and macOS 15 or later.
 
 [![Download on the Mac App Store](docs/mac-app-store.svg)](https://apps.apple.com/app/apple-store/id6836458723?pt=129506087&ct=tlm_github&mt=8)
 
-The Mac App Store edition replaces selections through macOS Services. For
-dictation, copy the result and paste it where you write. The shortcuts and
-automatic insertion shown below describe the direct download.
+In the Mac App Store version, use the Services menu to translate or rewrite
+selected text. For dictation, copy the result and paste it where you write.
+Install [Translate Like Me Bridge](https://github.com/wiltodelta/translate-like-me/releases/latest)
+to dictate at the cursor without switching apps.
 
 [Download for macOS](https://github.com/wiltodelta/translate-like-me/releases/latest)
 · [Website](https://wiltodelta.com/projects/translate-like-me/)
