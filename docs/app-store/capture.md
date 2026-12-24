@@ -1,57 +1,60 @@
 # Mac App Store screenshots and en-US copy
 
-Use [en-US.json](en-US.json) for the proposed App Information subtitle and
-version description. Test the screenshots first, with the existing subtitle.
-Evaluate the new subtitle separately. “In place” applies to Services. The
-store app alone returns dictation in a Copy panel. Keep that step visible.
+Use [en-US.json](en-US.json) for the proposed subtitle and description.
+Test the screenshots with the existing subtitle first. Evaluate the new
+subtitle separately.
 
-## Prepare the guest
+## Capture the four screenshots
 
-Use an unlocked, English Lume guest with Screen Recording access, the signed
-store release installed, and no Direct, development or Bridge process.
-Use a fresh guest profile. Confirm the build under General. The README capture
-script launches Direct and its output cannot stand in for this build.
+Use the signed direct release in a clean English macOS guest for the source
+windows. Check the version in General. Keep account sign-in on the host.
+Use sample settings and keep personal documents and notifications out of view.
+Capture the whole window, including its edges. If a scroll bar or a control
+gets cut off, resize the window and recapture it.
 
-Download both local models, enable dictation and allow microphone access.
-Set Spanish and English as the first complete pair. In System Settings,
-Keyboard, Keyboard Shortcuts, Services, assign an unused shortcut to
-“Translate with Translate Like Me”. Verify the shortcut in TextEdit’s
-Services menu. Use a new unsaved plain text document with large type.
-Keep its size and position fixed. Run the helper from a guest shell over SSH
-so the selection stays active. It captures one window, never drives input,
-and needs the same macaudit.py and uv as the README script.
+Use the shared evening layout at 2880 × 1800. Keep the app icon and name
+above the headline on the left, the window on the right and the supporting
+line at the bottom. Preserve the window's proportions and the actual UI.
+Review each PNG at full size and at storefront size.
+
+1. **Translate text where you type.** Show Translation with a downloaded
+   local model marked Ready. Explain how Bridge lets a language pair's
+   shortcut act on selected text.
+2. **One draft, two voices.** Show Rewrite with Work and Friends presets,
+   their styles and shortcuts. Explain how Bridge lets a preset replace
+   the selection directly.
+3. **Speak instead of typing.** Show Dictation enabled with a downloaded
+   speech model and Right Option selected. Say that dictation at the cursor
+   requires Bridge in the store version. Explain how to copy and paste
+   without it.
+4. **Your words, your tone.** Show the same language pair twice in setup,
+   once with a personal writing style and once with plain translation.
+   Check the release's privacy manifest, dependencies and first run before
+   using “No ads. No tracking. No account required.”
+
+## Check what the store version can do
+
+Compare each screen with the candidate before submission. If the controls
+or help text differ, capture the matching store window. Keep the Bridge
+requirement visible wherever a screenshot shows direct shortcut insertion.
+
+- **Without Bridge**, select text in TextEdit and translate or rewrite it
+  through Services. Also try copying text and pressing a pair or preset
+  shortcut. For dictation, hold ⌥⌘K with the default settings, speak and
+  release. Click Copy and paste the result into TextEdit.
+- **With Bridge connected and allowed to insert text**, use the same
+  shortcuts on a selection without copying it first. Choose Right Option
+  in Dictation and verify that speech appears at the cursor.
+- **Offline**, download the local models first, disconnect the network
+  and verify translation, rewriting and dictation.
+
+For a reference capture of the store version alone, run only that release
+without Bridge in a guest with Screen Recording access. Leave the Copy panel
+open and run the helper over SSH so the window keeps focus.
 
 ```sh
 frames=$(mktemp -d)
-python3 scripts/capture-store.py 01-selection "$frames"
+python3 scripts/capture-store.py 03-result "$frames"
 ```
 
-Repeat with each shot name below. Check each PNG before moving on. Keep
-window crops as source material. Assemble each pair or group on a 2880 × 1800
-canvas, preserving the UI and text. Reject clipped results, gray glass,
-unrelated windows or personal data. Recapture any affected window.
-
-## Four frames in order
-
-1. **Translate the selected sentence.** Type “¿Podemos vernos mañana a las tres?”
-   and select it for `01-selection`. Invoke the verified Services shortcut.
-   Capture `01-translation` after the English sentence replaces the selection
-   in the same document. Show both states with the actual shortcut in large
-   type. Include “No ads. No tracking. No account required.” below the pair.
-2. **One draft, two replies.** Select “train delayed, 10 min late, start without me”
-   for `02-draft`. Put Work first in Rewrite and use “Rewrite with Translate
-   Like Me” in Services for `02-work`. Restore the identical draft, put Friends
-   first and repeat for `02-friends`. Show the actual outputs side by side
-   under the draft. Check that both preserve the delay and the request.
-3. **Dictate offline after setup.** Disconnect the guest network after the
-   models download. Hold ⌥⌘K, say “I’ll meet you by the station entrance”
-   and release. Capture `03-result` with Copy visible. Click Copy and paste
-   into the empty TextEdit document for `03-pasted`. Label the transition
-   “Copy, then paste”. Verify the pasted words match the panel.
-4. **Choose your languages.** Capture `04-general` in Settings with the
-   matching pair and a second pair. Keep this last. Confirm the visible
-   version matches the candidate before using the frame.
-
-Before submission, check the release build’s privacy manifest, dependencies,
-and first run without an account. Verify offline translation and Rewrite as
-well as speech. Keep the privacy line only if all three claims still hold.
+The helper checks the running edition and requires `macaudit.py` and `uv`.
