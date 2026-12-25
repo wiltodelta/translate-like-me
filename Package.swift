@@ -56,12 +56,12 @@ let package = Package(
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
         // Local multilingual dictation needs an on-device ASR runtime; WhisperKit
         // runs Whisper through Core ML without a server or bundled Python.
-        .package(url: "https://github.com/argmaxinc/argmax-oss-swift", exact: "1.1.1"),
+        .package(url: "https://github.com/argmaxinc/argmax-oss-swift", exact: "1.2.0"),
         // Native Qwen ASR and its Apple-silicon array runtime, without Python.
         .package(url: "https://github.com/Blaizzy/mlx-audio-swift", exact: "0.1.7"),
         .package(url: "https://github.com/ml-explore/mlx-swift", exact: "0.32.3"),
         // Collections 1.7 supports Swift 6.2.4+ through its versioned manifest.
-        .package(url: "https://github.com/apple/swift-collections.git", exact: "1.7.7"),
+        .package(url: "https://github.com/apple/swift-collections.git", exact: "1.7.8"),
         // The local translation engine: MLX runs the model on the GPU in this
         // process, with no server or Python. Its tokenizer is WhisperKit's.
         // Traits off: the default FoundationModels adapter needs the macOS 27 SDK.
