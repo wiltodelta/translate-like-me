@@ -74,9 +74,12 @@ struct GeneralSettingsView: View {
         } header: {
             Text("Startup")
         } footer: {
-            Text(loginItemError
-                 ?? String(localized: "Start Translate Like Me automatically when you log in to your Mac."))
-                .foregroundStyle(Color.secondaryText)
+            if let loginItemError {
+                WarningLabel(loginItemError)
+            } else {
+                Text("Start Translate Like Me automatically when you log in to your Mac.")
+                    .foregroundStyle(Color.secondaryText)
+            }
         }
     }
 
@@ -116,12 +119,34 @@ struct GeneralSettingsView: View {
 
 struct TranslationSettingsView: View {
     @Bindable var store: SettingsStore
+    // Why the selected CLI cannot run, checked when the pane opens, the service
+    // changes, or the user comes back after fixing it.
+    @State private var engineProblem: String?
+    @State private var engineCheck = 0
 
     var body: some View {
         Form {
             engineSection
         }
         .settingsPane()
+        .task(id: [store.provider.rawValue, String(engineCheck)]) { await checkEngine() }
+        .onChange(of: store.provider) { engineProblem = nil }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if engineProblem != nil { engineCheck += 1 }
+        }
+    }
+
+    private func checkEngine() async {
+        let provider = store.provider
+        guard provider.usesCLI else { return }
+        let readiness = await EngineStatus.check(provider: provider)
+        guard !Task.isCancelled else { return }
+        engineProblem = switch readiness {
+        case .ready: nil
+        case .notInstalled: TranslatorError.binaryNotFound(provider.cliBinaryName).localizedDescription
+        case .notLoggedIn: provider.notSignedInHint
+        case .failed(let message): message
+        }
     }
 
     // MARK: - Engine
@@ -133,6 +158,10 @@ struct TranslationSettingsView: View {
                     ForEach(Provider.allCases, id: \.self) { Text($0.name).tag($0) }
                 }
                 .accessibilityIdentifier("translation-service")
+            }
+            if let engineProblem {
+                WarningLabel(engineProblem)
+                    .accessibilityIdentifier("translation-engine-problem")
             }
             if store.provider.usesCLI {
                 modelPickers
@@ -309,7 +338,8 @@ private struct LanguagePairRow: View {
     private var shortcutControls: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             ShortcutField(combo: $pair.shortcut, usedBy: usedBy, owner: .pair(pair.title))
-            RemoveButton(help: "Remove this pair", label: "Remove \(pair.title)", action: remove)
+            RemoveButton(help: "Remove this pair", label: "Remove \(pair.title)",
+                         question: "Remove \(pair.title)?", action: remove)
         }
     }
 

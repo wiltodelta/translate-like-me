@@ -110,7 +110,7 @@ private final class TranslationProbe {
     var interaction: TranslationInteraction {
         TranslationInteraction(showProgress: { self.shown.append($0); self.cancel = $1 },
                                hideProgress: { self.hidden += 1 },
-                               showError: { self.errors.append($0) },
+                               showError: { message, _ in self.errors.append(message) },
                                showEmptyClipboard: { self.emptyClipboards += 1 },
                                showLimit: { self.limits.append($0) },
                                showResult: { text, _ in self.results.append(text) },

@@ -26,6 +26,11 @@ struct LocalModelControls: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             status(of: model)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            // The engine cannot run without its model, so the way to get it is here.
+            if downloads.canDownload(model) {
+                Button("Download") { downloads.download(model) }
+                    .accessibilityIdentifier("download-local-model")
+            }
             Button("Manage Models…") { managingModels = true }
                 .accessibilityIdentifier("manage-models")
         }
@@ -46,15 +51,11 @@ struct LocalModelControls: View {
 
     @ViewBuilder private func status(of model: LocalModel) -> some View {
         if !downloads.fits(model) {
-            Text(LocalModelError.insufficientMemory(model).localizedDescription)
-                .foregroundStyle(Color.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+            WarningLabel(LocalModelError.insufficientMemory(model).localizedDescription)
+        } else if downloads.state(of: model) == .ready {
+            Text(EngineStatus.readyText).foregroundStyle(Color.secondaryText)
         } else {
-            if downloads.state(of: model) == .ready {
-                Text(EngineStatus.readyText).foregroundStyle(Color.secondaryText)
-            } else {
-                ModelDownloadStatus(state: downloads.state(of: model))
-            }
+            ModelDownloadStatus(state: downloads.state(of: model))
         }
     }
 }

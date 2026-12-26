@@ -25,14 +25,16 @@ deliberately empty collections, remain authoritative.
 
 First run has three screens:
 
-1. **Preparing your app** shows the recommended languages and both local models.
-   Download them once, then wait for verification and model preparation. Continue
-   stays disabled until both models pass. Pause preserves partial downloads;
+1. **Set up your models** shows the recommended languages and both local models.
+   Turn off **Dictation** to go on without it: the speech model is not downloaded
+   and the microphone is not requested. Download the models once, then wait for
+   verification and preparation. Continue stays disabled until they pass. Pause preserves partial downloads;
    retry keeps successful preparation. Closing the window never completes setup.
 2. **Access for dictation and text** requests microphone access through macOS,
    then opens the Accessibility pane. Enable the app there and return. Existing
    grants are detected; denied microphone access leads to System Settings. After
-   both grants, dictation is enabled and prepared before continuing.
+   both grants, dictation is enabled and prepared before continuing. **Continue
+   Without Dictation** skips the microphone; set dictation up later in Settings.
 3. **Dictate, rewrite and translate** explains the actual assigned shortcuts,
    the Rewrite preset included, and the Copy fallback. If a shortcut or preset is
    missing, its setup button opens the matching Settings pane. Start Using Translate Like Me finishes setup. Models, languages and
@@ -55,7 +57,7 @@ dimmed. Results stay in memory until you quit; errors leave earlier results
 available. When insertion is unavailable, the result panel keeps **Copy**
 visible while long text scrolls and confirms the action with **Copied**.
 Copying is explicit and does not run the engine again. Press Escape or click
-the close button to dismiss the panel.
+the close button to dismiss any of these panels, errors included.
 
 - For dictation, turn on **Enable dictation** under **Settings > Dictation**.
   First setup downloads the model; later recognition works locally. The default

@@ -122,6 +122,82 @@ final class OnboardingFlowTests: XCTestCase {
         XCTAssertEqual(fixture.completed, 0)
     }
 
+    func testSkippingDictationStillNeedsAccessibilityAndNeverTouchesTheMicrophone() async {
+        let fixture = Fixture()
+        let flow = OnboardingFlow(effects: fixture.effects)
+        flow.skipDictation()
+        XCTAssertFalse(flow.skipsDictation, "Nothing to skip before the permissions screen")
+        flow.prepare()
+        await flow.operation?.value
+        flow.continueFromPreparation()
+        flow.skipDictation()
+        XCTAssertEqual(flow.step, .permissions)
+        XCTAssertFalse(flow.canSkipDictation)
+        flow.permissionAction()
+        XCTAssertEqual(fixture.openedAccessibility, 1)
+        fixture.trusted = true
+        flow.permissionAction()
+        await flow.operation?.value
+        XCTAssertEqual(flow.step, .usage)
+        XCTAssertEqual(fixture.calls, ["speech", "translation"])
+        XCTAssertTrue(flow.finish())
+        XCTAssertEqual(fixture.completed, 1)
+    }
+
+    func testDecliningDictationUpFrontNeverPreparesSpeechAndIsReversible() async {
+        let fixture = Fixture()
+        let flow = OnboardingFlow(effects: fixture.effects)
+        flow.setDictation(false)
+        flow.prepare()
+        await flow.operation?.value
+        XCTAssertEqual(fixture.calls, ["translation"])
+        XCTAssertTrue(flow.modelsReady)
+        flow.setDictation(true)
+        XCTAssertFalse(flow.modelsReady, "Turning dictation back on needs its model")
+        flow.prepare()
+        await flow.operation?.value
+        XCTAssertEqual(fixture.calls, ["translation", "speech"])
+        XCTAssertTrue(flow.modelsReady)
+        flow.setDictation(false)
+        flow.continueFromPreparation()
+        XCTAssertEqual(flow.step, .permissions, "Accessibility is still needed")
+        flow.setDictation(true)
+        XCTAssertTrue(flow.skipsDictation, "The choice belongs to the first screen")
+    }
+
+    func testDecliningDictationWithNothingLeftToAskGoesStraightToUsage() async {
+        let fixture = Fixture()
+        let flow = OnboardingFlow(effects: fixture.effects, requiresAccessibility: false)
+        flow.setDictation(false)
+        flow.prepare()
+        await flow.operation?.value
+        flow.continueFromPreparation()
+        XCTAssertEqual(flow.step, .usage)
+        XCTAssertTrue(flow.finish())
+        XCTAssertEqual(fixture.calls, ["translation"])
+    }
+
+    func testFailedDictationActivationCanBeSkipped() async {
+        let fixture = Fixture()
+        fixture.mic = true
+        fixture.trusted = true
+        fixture.failActivation = true
+        let flow = OnboardingFlow(effects: fixture.effects)
+        flow.prepare()
+        await flow.operation?.value
+        flow.continueFromPreparation()
+        XCTAssertFalse(flow.canSkipDictation)
+        flow.permissionAction()
+        await flow.operation?.value
+        XCTAssertNotNil(flow.error)
+        XCTAssertEqual(flow.step, .permissions)
+        flow.skipDictation()
+        await flow.operation?.value
+        XCTAssertNil(flow.error)
+        XCTAssertEqual(flow.step, .usage)
+        XCTAssertEqual(fixture.calls.filter { $0 == "activate" }.count, 1)
+    }
+
     func testChangedModelInvalidatesBothReadinessAndFinalInstruction() async {
         let fixture = Fixture()
         fixture.mic = true
@@ -152,6 +228,7 @@ private final class Fixture {
     var trusted = false
     var allowMicrophone = true
     var failTranslation = false
+    var failActivation = false
     var speechGate: TestGate?
     var speechStarted: () -> Void = {}
     var translationGate: TestGate?
@@ -176,6 +253,9 @@ private final class Fixture {
                   return self.mic
               }, openMicrophoneSettings: { self.openedMicrophone += 1 },
               openAccessibilitySettings: { self.openedAccessibility += 1 },
-              activateDictation: { self.calls.append("activate") }, complete: { self.completed += 1 })
+              activateDictation: {
+                  self.calls.append("activate")
+                  if self.failActivation { throw OnboardingFailure(message: "Synthetic failure") }
+              }, complete: { self.completed += 1 })
     }
 }

@@ -20,7 +20,7 @@ struct CorrectionPopupView: View {
                         .font(.system(size: 20))
                         .foregroundStyle(Color.accentColor)
                         .accessibilityHidden(true)
-                    Text("Correction saved")
+                    Text(correction.title)
                         .font(.system(size: 15, weight: .semibold))
                         .accessibilityIdentifier("correction-popup-saved")
                     Spacer()
@@ -30,14 +30,12 @@ struct CorrectionPopupView: View {
         }
         .padding(ResultPopupView.panelPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 20))
+        .floatingPanelBacking(cornerRadius: 20)
     }
 
     private func review(recognized: String, written: String, automatic: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Group {
-                if automatic { Text("Remember this correction?") } else { Text("Short phrase corrections") }
-            }
+            Text(correction.title)
                 .font(.system(size: 15, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             ScrollView {

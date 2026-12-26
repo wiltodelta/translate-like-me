@@ -649,6 +649,64 @@
         }
       }
     },
+    "Accessibility access is granted. Continue to see how to use the app." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugriff auf die Bedienungshilfen ist erlaubt. Fahre fort, um zu sehen, wie die App verwendet wird."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se ha concedido el acceso de accesibilidad. Continúa para ver cómo usar la app."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’accès à l’accessibilité est autorisé. Continuez pour découvrir comment utiliser l’app."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’accesso all’accessibilità è consentito. Continua per vedere come usare l’app."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクセシビリティへのアクセスが許可されました。続けてアプリの使い方を確認しましょう。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "손쉬운 사용 접근이 허용되었습니다. 계속하여 앱 사용 방법을 확인하십시오."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O acesso de acessibilidade foi concedido. Continue para ver como usar o app."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Универсальный доступ предоставлен. Нажмите «Продолжить», чтобы посмотреть, как пользоваться приложением."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "辅助功能访问权限已开启。继续以了解如何使用应用。"
+          }
+        }
+      }
+    },
     "Add Pair" : {
       "localizations" : {
         "de" : {
@@ -1989,7 +2047,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sprachen auswählen…"
+            "value" : "Sprachen auswählen …"
           }
         },
         "es" : {
@@ -2622,6 +2680,64 @@
         }
       }
     },
+    "Continue Without Dictation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Diktieren fortfahren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar sin dictado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer sans la dictée"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continua senza dettatura"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声入力なしで続ける"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "받아쓰기 없이 계속"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar sem Ditado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить без диктовки"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不使用听写并继续"
+          }
+        }
+      }
+    },
     "Continue opens the macOS microphone prompt. You decide whether to allow access." : {
       "localizations" : {
         "de" : {
@@ -2977,7 +3093,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Letztes Diktat korrigieren…"
+            "value" : "Letztes Diktat korrigieren …"
           }
         },
         "es" : {
@@ -4892,6 +5008,64 @@
         }
       }
     },
+    "Download Model" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modell laden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargar modelo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Télécharger le modèle"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scarica modello"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モデルをダウンロード"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모델 다운로드"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baixar Modelo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузить модель"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载模型"
+          }
+        }
+      }
+    },
     "Download Models" : {
       "localizations" : {
         "de" : {
@@ -4946,6 +5120,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下载模型"
+          }
+        }
+      }
+    },
+    "Download the model to turn this on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lade das Modell, um dies zu aktivieren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descarga el modelo para activar esta opción."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléchargez le modèle pour activer cette option."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scarica il modello per attivare questa opzione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンにするには、モデルをダウンロードしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 기능을 켜려면 모델을 다운로드하세요."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baixe o modelo para ativar esta opção."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы включить доработку, загрузите модель."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载模型后即可开启此功能。"
           }
         }
       }
@@ -6587,7 +6819,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bedienungshilfen erlauben…"
+            "value" : "Bedienungshilfen erlauben …"
           }
         },
         "es" : {
@@ -7168,7 +7400,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Tastaturkurzzeichen und der Schreibstil werden gelöscht."
+            "value" : "Der Kurzbefehl und der Schreibstil werden gelöscht."
           }
         },
         "es" : {
@@ -7519,13 +7751,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Namen oder Fachbegriffe durch Kommas oder Zeilenumbrüche trennen. Schreiben Sie gesprochen -> geschrieben in eine eigene Zeile, um gesprochene Ausdrücke automatisch zu ersetzen."
+            "value" : "Namen oder Fachbegriffe durch Kommas oder Zeilenumbrüche trennen. Schreibe gesprochen -> geschrieben in eine eigene Zeile, um gesprochene Ausdrücke automatisch zu ersetzen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escriba nombres o términos técnicos separados por comas o saltos de línea. Escriba dicho -> escrito en su propia línea para reemplazar una frase automáticamente."
+            "value" : "Escribe nombres o términos técnicos separados por comas o saltos de línea. Escribe dicho -> escrito en su propia línea para reemplazar una frase automáticamente."
           }
         },
         "fr" : {
@@ -7810,7 +8042,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Modelle verwalten…"
+            "value" : "Modelle verwalten …"
           }
         },
         "es" : {
@@ -8617,6 +8849,64 @@
         }
       }
     },
+    "No saved corrections" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine gespeicherten Korrekturen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin correcciones guardadas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune correction enregistrée"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna correzione salvata"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存された修正はありません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장된 교정 없음"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhuma correção salva"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет сохранённых исправлений"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有已保存的纠正"
+          }
+        }
+      }
+    },
     "No text selected. Select some text first, then try again." : {
       "localizations" : {
         "de" : {
@@ -8862,7 +9152,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bridge öffnen…"
+            "value" : "Bridge öffnen …"
           }
         },
         "es" : {
@@ -8978,7 +9268,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Systemeinstellungen öffnen…"
+            "value" : "Systemeinstellungen öffnen …"
           }
         },
         "es" : {
@@ -9384,7 +9674,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wird überarbeitet…"
+            "value" : "Wird überarbeitet …"
           }
         },
         "es" : {
@@ -9500,7 +9790,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diktat wird vorbereitet…\nBitte warten, bevor du sprichst"
+            "value" : "Diktat wird vorbereitet …\nBitte warten, bevor du sprichst"
           }
         },
         "es" : {
@@ -9607,64 +9897,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在为你的 Mac 准备…"
-          }
-        }
-      }
-    },
-    "Preparing your app" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App wird vorbereitet"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preparando la app"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Préparation de l’app"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preparazione dell’app"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アプリを準備中"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "앱 준비"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preparando o app"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Готовим приложение"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在准备 App"
           }
         }
       }
@@ -10774,6 +11006,64 @@
         }
       }
     },
+    "Remove %@?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ entfernen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar %@?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer %@ ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovere %@?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を削除しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@을(를) 제거할까요?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover %@?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить пару %@?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除%@？"
+          }
+        }
+      }
+    },
     "Remove Download" : {
       "localizations" : {
         "de" : {
@@ -10948,6 +11238,64 @@
         }
       }
     },
+    "Remove the %@ preset?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preset „%@“ entfernen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar el preajuste «%@»?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le préréglage « %@ » ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovere il preset “%@”?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プリセット「%@」を削除しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’ 프리셋을 제거할까요?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover a predefinição “%@”?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить пресет «%@»?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除“%@”预设？"
+          }
+        }
+      }
+    },
     "Remove this pair" : {
       "localizations" : {
         "de" : {
@@ -11069,7 +11417,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wird entfernt…"
+            "value" : "Wird entfernt …"
           }
         },
         "es" : {
@@ -11593,7 +11941,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Überarbeiten…"
+            "value" : "Überarbeiten …"
           }
         },
         "es" : {
@@ -11887,6 +12235,64 @@
         }
       }
     },
+    "Saved corrections: %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeicherte Korrekturen: %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Correcciones guardadas: %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corrections enregistrées : %lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Correzioni salvate: %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存された修正：%lld件"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장된 교정: %lld개"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Correções salvas: %lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранено исправлений: %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存的纠正：%lld"
+          }
+        }
+      }
+    },
     "Second language" : {
       "localizations" : {
         "de" : {
@@ -11950,7 +12356,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wähle grobe Notizen aus und drücke dein Tastenkürzel, um sie durch eine fertige Nachricht in derselben Sprache zu ersetzen."
+            "value" : "Wähle grobe Notizen aus und drücke deinen Kurzbefehl, um sie durch eine fertige Nachricht in derselben Sprache zu ersetzen."
           }
         },
         "es" : {
@@ -12066,7 +12472,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wähle Text aus und drücke dein Tastenkürzel. Falls Einfügen nicht möglich ist, kopiere die Übersetzung aus dem Ergebnisfenster."
+            "value" : "Wähle Text aus und drücke deinen Kurzbefehl. Falls Einfügen nicht möglich ist, kopiere die Übersetzung aus dem Ergebnisfenster."
           }
         },
         "es" : {
@@ -12356,7 +12762,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diktierkurzzeichen festlegen…"
+            "value" : "Kurzbefehl zum Diktieren festlegen …"
           }
         },
         "es" : {
@@ -12414,7 +12820,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Umschreib-Tastenkürzel festlegen…"
+            "value" : "Umschreib-Kurzbefehl festlegen …"
           }
         },
         "es" : {
@@ -12472,7 +12878,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Übersetzungskurzzeichen festlegen…"
+            "value" : "Kurzbefehl zum Übersetzen festlegen …"
           }
         },
         "es" : {
@@ -12588,7 +12994,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lege in den Einstellungen ein Tastenkürzel zum Umschreiben fest, um ausgewählte Notizen in eine Nachricht zu verwandeln."
+            "value" : "Lege in den Einstellungen einen Kurzbefehl zum Umschreiben fest, um ausgewählte Notizen in eine Nachricht zu verwandeln."
           }
         },
         "es" : {
@@ -12646,7 +13052,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lege in den Einstellungen ein Tastaturkurzzeichen für das Diktieren in Textfelder fest."
+            "value" : "Lege in den Einstellungen einen Kurzbefehl für das Diktieren in Textfelder fest."
           }
         },
         "es" : {
@@ -12704,7 +13110,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lege in den Einstellungen ein Tastaturkurzzeichen für die Übersetzung ausgewählten Texts fest."
+            "value" : "Lege in den Einstellungen einen Kurzbefehl für die Übersetzung ausgewählten Texts fest."
           }
         },
         "es" : {
@@ -12811,6 +13217,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设置听写"
+          }
+        }
+      }
+    },
+    "Set up your models" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelle einrichten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configura tus modelos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurez vos modèles"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configura i modelli"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モデルを設定"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모델 설정"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configure seus modelos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройте модели"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置模型"
           }
         }
       }
@@ -15029,12 +15493,70 @@
         }
       }
     },
+    "To remove the model, turn off result polishing first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um das Modell zu entfernen, deaktiviere zuerst die Ergebnisüberarbeitung."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para eliminar el modelo, primero desactiva el pulido de resultados."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour supprimer le modèle, désactivez d’abord la retouche des résultats."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per rimuovere il modello, disattiva prima la rifinitura dei risultati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モデルを削除するには、先に結果の仕上げをオフにしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모델을 삭제하려면 먼저 결과 다듬기를 끄세요."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para remover o modelo, primeiro desative o refinamento de resultados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы удалить модель, сначала выключите доработку результата."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要移除模型，请先关闭结果润色。"
+          }
+        }
+      }
+    },
     "To remove the selected model, choose another model first." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Um das ausgewählte Modell zu entfernen, wählen Sie zuerst ein anderes Modell."
+            "value" : "Um das ausgewählte Modell zu entfernen, wähle zuerst ein anderes Modell."
           }
         },
         "es" : {
@@ -15092,7 +15614,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Um das ausgewählte Modell zu entfernen, wählen Sie zuerst ein anderes Modell oder deaktivieren Sie das Diktieren."
+            "value" : "Um das ausgewählte Modell zu entfernen, wähle zuerst ein anderes Modell oder deaktiviere das Diktieren."
           }
         },
         "es" : {
@@ -15266,7 +15788,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Übersetzen…"
+            "value" : "Übersetzen …"
           }
         },
         "es" : {
@@ -15780,6 +16302,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重试"
+          }
+        }
+      }
+    },
+    "Turn on dictation in Settings when you want to speak instead of typing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviere Diktieren in den Einstellungen, wenn du lieber sprechen als tippen möchtest."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activa el dictado en Ajustes cuando quieras hablar en lugar de escribir."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez la dictée dans Réglages quand vous voudrez parler au lieu de taper."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva la dettatura in Impostazioni quando vuoi parlare invece di scrivere."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キー入力の代わりに声で入力したいときは、設定で音声入力を有効にしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "입력 대신 말하고 싶을 때 설정에서 받아쓰기를 켜세요."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ative o ditado em Ajustes quando quiser falar em vez de digitar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включите диктовку в настройках, когда захотите говорить, а не печатать."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "想用说话代替打字时，可在设置中启用听写。"
           }
         }
       }
@@ -16538,6 +17118,64 @@
         }
       }
     },
+    "We'll verify the model before asking for macOS permissions. Downloads can be resumed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wir prüfen das Modell, bevor wir nach macOS-Berechtigungen fragen. Downloads lassen sich fortsetzen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificaremos el modelo antes de solicitar los permisos de macOS. Las descargas se pueden reanudar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nous vérifierons le modèle avant de demander les autorisations macOS. Les téléchargements peuvent être repris."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificheremo il modello prima di richiedere i permessi di macOS. I download possono essere ripresi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOSのアクセス許可を求める前にモデルを検証します。ダウンロードは再開できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 권한을 요청하기 전에 모델을 검증합니다. 다운로드는 이어서 진행할 수 있습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vamos verificar o modelo antes de pedir as permissões do macOS. Os downloads podem ser retomados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После загрузки проверим модель и перейдём к разрешениям macOS. Загрузку можно продолжить позже."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在请求 macOS 权限之前，我们会验证模型。下载可以继续。"
+          }
+        }
+      }
+    },
     "Welcome to Translate Like Me" : {
       "localizations" : {
         "de" : {
@@ -16766,6 +17404,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你可以在设置中更改模型、语言及其他选项。点击菜单栏中的 Translate Like Me 图标即可打开。"
+          }
+        }
+      }
+    },
+    "You can set it up later in Settings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kannst es später in den Einstellungen einrichten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes configurarlo más tarde en Ajustes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous pourrez le configurer plus tard dans Réglages."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puoi configurarlo in seguito in Impostazioni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "後で設定からセットアップできます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "나중에 설정에서 구성할 수 있습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Você pode configurar isso mais tarde em Ajustes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это можно настроить позже в настройках."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你可以稍后在设置中进行配置。"
           }
         }
       }

@@ -12,12 +12,16 @@ historical design references, not the implementation or runtime verification.
    The translation download reuses `LocalModelDownloads` and pinned snapshot
    verification, including existing files, then the existing `EngineProbe`
    performs a synthetic translation. An explicitly chosen CLI is checked too,
-   without replacing it. Continue requires both operations to succeed.
+   without replacing it. Continue requires both operations to succeed. The
+   Dictation switch declines speech up front: its model is neither downloaded nor
+   required, and usage follows directly when no permission is left to ask for.
 2. Permissions explains microphone and Accessibility separately. Continue invokes
    the macOS microphone request. Known denial opens System Settings instead.
    Accessibility has its own action and is refreshed on return. Both grants
    are needed before enabling/preparing dictation and advancing to usage. The configured
    microphone must resolve to an available input; the saved choice is preserved.
+   Continue Without Dictation skips the microphone request, or a failed dictation
+   activation, and leaves dictation off; Accessibility is still required in Direct.
 3. Usage explains the assigned dictation, Rewrite and translation shortcuts
    (the seeded Improve Text preset included), Copy fallback and the menu-bar
    route to Settings. An unassigned shortcut shows setup guidance and opens the

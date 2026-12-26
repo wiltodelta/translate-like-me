@@ -250,7 +250,7 @@ Compute-policy findings and the reproducible synthetic benchmark:
   -84 dBFS while ignoring pre-signal cold-start zeros) sitting at least
   15 dB under its loudest (`docs/dictation-latency.md`),
   other input during the hold cancels. No toggle, menu-start path or dedicated cancellation key.
-  Escape is not registered for recording; the result and correction panels register
+  Escape is not registered for recording; every popup registers
   it while visible. Keep the hold monitor alive on press
   or its release will be lost. `OptionKeyGesture` observes local/global NSEvent events.
   Keys, other modifiers, clicks and direct scrolling cancel. Momentum scroll

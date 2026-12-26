@@ -16,9 +16,10 @@ struct DictationCorrectionsEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Short phrase corrections").font(.headline)
             if let result {
-                Text(verbatim: result.recognized)
-                    .foregroundStyle(Color.secondaryText)
-                    .textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Recognized").foregroundStyle(Color.secondaryText)
+                    Text(verbatim: result.recognized).textSelection(.enabled)
+                }
                 let key = DictationCorrections.key(for: result.recognized)
                 let written = phrase.trimmingCharacters(in: .whitespacesAndNewlines)
                 let canRemember = !written.isEmpty && written != (store.corrections[key] ?? result.recognized)
@@ -44,9 +45,12 @@ struct DictationCorrectionsEditor: View {
                         Text(verbatim: store.corrections[key] ?? "")
                         Spacer()
                         Button("Remove") { store.corrections.removeValue(forKey: key) }
+                            .accessibilityLabel(Text("\(String(localized: "Remove")): \(key)"))
                     }
                 }
                 .frame(height: 144)
+            } else if result == nil {
+                Text("No saved corrections").foregroundStyle(Color.secondaryText)
             }
             HStack {
                 Spacer()

@@ -18,7 +18,7 @@ final class SystemServicesProvider: NSObject {
         guard let pair = Settings.languagePairs.first(where: \.isComplete) else {
             let message = String(localized: "Choose two different languages for this pair in Settings first.")
             error.pointee = message as NSString
-            PopupController.shared.showError(message)
+            PopupController.shared.showError(message, settings: .general)
             return
         }
         performService(on: pasteboard, kind: .translation, error: error) { text in
@@ -32,7 +32,7 @@ final class SystemServicesProvider: NSObject {
         guard let preset = Settings.rewritePresets.first else {
             let message = String(localized: "Add a Rewrite preset in Settings first.")
             error.pointee = message as NSString
-            PopupController.shared.showError(message)
+            PopupController.shared.showError(message, settings: .rewrite)
             return
         }
         performService(on: pasteboard, kind: .message, error: error) { text in
@@ -101,7 +101,12 @@ final class SystemServicesProvider: NSObject {
             if !(failure is CancellationError) {
                 let message = failure.localizedDescription
                 error?.pointee = message as NSString
-                PopupController.shared.showError(message)
+                if let limit = failure as? LimitReachedError {
+                    PopupController.shared.showLimitReached(limit.message)
+                } else {
+                    PopupController.shared.showError(message,
+                                                     settings: TranslationController.settingsPane(for: failure))
+                }
             }
         case nil:
             task.cancel()

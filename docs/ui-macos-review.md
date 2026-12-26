@@ -100,3 +100,27 @@ and zero failures, followed by the signed assembled bundle. No commit, push,
 tag or release was performed. UX-004 remains open as the separate menu
 investigation above. Detailed reproducible evidence is retained in the local
 UI audit artifact folder outside the repository.
+
+## December 24, 2026 review
+
+Rendered in a disposable macOS 26.5.2 VM at 7dedc56 and again after the fixes:
+Settings, sheets, popups, indicators and onboarding, light and dark in English,
+light in German and Russian; Japanese Settings and popups.
+
+| Area | Change |
+| --- | --- |
+| Shortcut recording | One field records at a time and stops when its window loses focus. Before, two fields recorded at once and a closed Settings window kept every global shortcut paused. |
+| Edit Corrections | The first press opened an empty sheet, built from the state before the click. The sheet now carries its result. |
+| Translation engine | A missing or signed-out CLI shows its problem in the Translation pane, before the first failed run. |
+| Popups | Errors and limits share the result popup's header, close button and text size, close with Escape, open the pane that fixes them, and are announced to VoiceOver. A hairline keeps panel edges visible in Dark Mode. |
+| Onboarding | Every state fits without scrolling; an unavailable Continue is no longer prominent. The Dictation switch on the first screen skips the speech model; Continue Without Dictation skips the microphone. |
+| Model sheets | Sized to their content; the removal hint shows only when removal is blocked. |
+| Labels | Preset names look editable, removal asks a question, German uses one term for shortcuts and one ellipsis style. |
+
+Also exercised in the VM: the Mac App Store edition's onboarding without
+dictation, with a real translation model download, pause, resume and load; its
+four Settings panes; the Bridge setup window; and, in the Direct edition, the
+automatic correction panel from an edit in TextEdit to the saved correction.
+
+Not verified: a VoiceOver session and dictation through a real microphone.
+UX-004 stays open.

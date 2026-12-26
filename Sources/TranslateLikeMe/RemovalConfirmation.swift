@@ -6,6 +6,7 @@ import SwiftUI
 struct RemoveButton: View {
     let help: LocalizedStringKey
     let label: LocalizedStringKey
+    let question: LocalizedStringKey
     let action: () -> Void
     @State private var confirmingRemoval = false
     @State private var removalConfirmed = false
@@ -24,7 +25,7 @@ struct RemoveButton: View {
             removalConfirmed = false
             action()
         }, content: {
-            RemovalConfirmation(title: label) {
+            RemovalConfirmation(title: question) {
                 removalConfirmed = true
                 confirmingRemoval = false
             }

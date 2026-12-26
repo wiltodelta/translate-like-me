@@ -22,7 +22,7 @@ typealias SelectionTransform = @Sendable (String) async throws -> String
 struct TranslationInteraction {
     var showProgress: (PopupController.ResultKind, @escaping () -> Void) -> Void
     var hideProgress: () -> Void
-    var showError: (String) -> Void
+    var showError: (String, SettingsPane?) -> Void
     var showEmptyClipboard: () -> Void
     var showLimit: (String) -> Void
     var showResult: (String, PopupController.ResultKind) -> Void
@@ -32,7 +32,7 @@ struct TranslationInteraction {
     static let live = TranslationInteraction(
         showProgress: { ActivityIndicator.translation.show(kind: $0, cancel: $1) },
         hideProgress: { ActivityIndicator.translation.hide() },
-        showError: { PopupController.shared.showError($0) },
+        showError: { PopupController.shared.showError($0, settings: $1) },
         showEmptyClipboard: { PopupController.shared.showEmptyClipboardHelp() },
         showLimit: { PopupController.shared.showLimitReached($0) },
         showResult: { PopupController.shared.showResult($0, kind: $1) },
@@ -106,7 +106,7 @@ final class TranslationController {
     func run(pair: LanguagePair) {
         guard pair.isComplete else {
             interaction.showError(
-                String(localized: "Choose two different languages for this pair in Settings first.")
+                String(localized: "Choose two different languages for this pair in Settings first."), .general
             )
             return
         }
@@ -120,6 +120,15 @@ final class TranslationController {
         let showPolishing = interaction.showPolishing
         perform("Rewrite", subject: "preset \(preset.title)", kind: .message) {
             try await Translator.rewrite($0, preset: preset, onPolishing: showPolishing)
+        }
+    }
+
+    // The pane where the user can fix a failed engine; other failures have none.
+    static func settingsPane(for error: Error) -> SettingsPane? {
+        switch error {
+        case TranslatorError.binaryNotFound, TranslatorError.notSignedIn,
+             LocalModelError.notDownloaded, LocalModelError.insufficientMemory: .translation
+        default: nil
         }
     }
 
@@ -149,7 +158,7 @@ final class TranslationController {
                 switch outcome {
                 case .noSelection:
                     interaction.showError(
-                        String(localized: "No text selected. Select some text first, then try again.")
+                        String(localized: "No text selected. Select some text first, then try again."), nil
                     )
                 case .emptyClipboard:
                     interaction.showEmptyClipboard()
@@ -170,7 +179,7 @@ final class TranslationController {
                 if let limit = error as? LimitReachedError {
                     interaction.showLimit(limit.message)
                 } else {
-                    interaction.showError(error.localizedDescription)
+                    interaction.showError(error.localizedDescription, Self.settingsPane(for: error))
                 }
             }
         }

@@ -89,7 +89,8 @@ fi
 # CAPTURE_ACTIVITY_ONLY=1 captures translation, Rewrite, polishing and dictation indicators.
 # CAPTURE_RESULTS_ONLY=1 with CAPTURE_OUT=<dir> checks empty, partial and full
 # recovery submenus. Its synthetic launch fixtures never call a model or record audio.
-# CAPTURE_POPUP_ONLY=1 with CAPTURE_OUT=<dir> renders the short and long copy panels.
+# CAPTURE_POPUP_ONLY=1 with CAPTURE_OUT=<dir> renders the short and long copy
+# panels and the error and limit messages.
 
 # --- Build ----------------------------------------------------------------------
 
@@ -727,7 +728,7 @@ capture_onboarding() {
     sleep 2
     local title stage
     title=$(localized "Welcome to Translate Like Me")
-    for stage in ${CAPTURE_ONBOARDING_STAGES:-preparation downloading failed permissions accessibility permissions-ready usage}; do
+    for stage in ${CAPTURE_ONBOARDING_STAGES:-preparation preparation-skipped downloading failed permissions permissions-skipped accessibility permissions-ready usage usage-skipped}; do
         CAPTURE_ONBOARDING_STAGE="$stage" launch 3 settings local
         capture_window "$title" "onboarding-$stage$2"
         if [ -n "${CAPTURE_GEOMETRY_HELPER:-}" ]; then
@@ -749,7 +750,7 @@ capture_onboarding() {
             wait_onboarding_control onboarding.done
             helper press-id "$PID" onboarding.done
         fi
-        if [ "$stage" = usage ]; then helper expect-enabled "$PID" onboarding.done; fi
+        if [[ "$stage" = usage* ]]; then helper expect-enabled "$PID" onboarding.done; fi
     done
 }
 
@@ -950,7 +951,7 @@ capture_result_popup() {
     sleep 2
     if [ "${CAPTURE_APPEARANCE:-both}" != current ]; then helper pointer 160 180; fi
     local state frame SX SY SW SH
-    for state in short long; do
+    for state in short long error limit; do
         launch 3 settings local "" "" "$state"
         for _ in $(seq 1 30); do
             frame=$(helper front-window "$PID")

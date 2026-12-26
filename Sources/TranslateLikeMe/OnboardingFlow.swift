@@ -33,6 +33,8 @@ final class OnboardingFlow {
     private(set) var microphone = false
     private(set) var accessibility = false
     private(set) var microphoneDenied = false
+    // The user chose to go on without dictation; Settings can set it up later.
+    private(set) var skipsDictation = false
     private(set) var error: String?
     private(set) var running = false
     let requiresAccessibility: Bool
@@ -44,8 +46,13 @@ final class OnboardingFlow {
         self.requiresAccessibility = requiresAccessibility
     }
 
-    var modelsReady: Bool { speech == .ready && translation == .ready }
-    var permissionsReady: Bool { microphone && (!requiresAccessibility || accessibility) }
+    private var needsSpeech: Bool { !skipsDictation && speech != .ready }
+    var modelsReady: Bool { !needsSpeech && translation == .ready }
+    var microphoneSettled: Bool { microphone || skipsDictation }
+    var canPromptForMicrophone: Bool { !microphoneSettled && !microphoneDenied }
+    var permissionsReady: Bool { microphoneSettled && (!requiresAccessibility || accessibility) }
+    // Also after a failed activation, such as a Mac with no microphone connected.
+    var canSkipDictation: Bool { !skipsDictation && (!microphone || error != nil) }
     var localDownloadState: LocalModelDownloads.State { effects.translationState() }
 
     func prepare() {
@@ -58,8 +65,18 @@ final class OnboardingFlow {
         }
     }
 
+    // On the first screen the choice is reversible and decides whether the speech model downloads.
+    func setDictation(_ wanted: Bool) {
+        guard step == .preparation, operation == nil else { return }
+        skipsDictation = !wanted
+        if speech == .failed {
+            speech = .waiting
+            error = nil
+        }
+    }
+
     private func prepareModels() async throws {
-        if speech != .ready {
+        if needsSpeech {
             speech = .working(0)
             try await effects.speech { [weak self] progress in
                 Task { @MainActor in
@@ -85,7 +102,7 @@ final class OnboardingFlow {
             return
         }
         error = failure.localizedDescription
-        if speech != .ready {
+        if needsSpeech {
             speech = .failed
         } else {
             translation = .failed
@@ -101,7 +118,8 @@ final class OnboardingFlow {
     func continueFromPreparation() {
         guard modelsReady, !running else { return }
         refreshPermissions()
-        step = .permissions
+        // Without dictation there may be nothing left to ask for, as in the App Store edition.
+        step = skipsDictation && permissionsReady ? .usage : .permissions
     }
 
     func refreshPermissions() {
@@ -118,20 +136,20 @@ final class OnboardingFlow {
     func permissionAction() {
         guard step == .permissions, modelsReady, operation == nil else { return }
         refreshPermissions()
-        if !microphone && microphoneDenied { effects.openMicrophoneSettings(); return }
-        if requiresAccessibility && microphone && !accessibility { effects.openAccessibilitySettings(); return }
+        if !microphoneSettled && microphoneDenied { effects.openMicrophoneSettings(); return }
+        if requiresAccessibility && microphoneSettled && !accessibility { effects.openAccessibilitySettings(); return }
         running = true
         error = nil
         operation = Task {
             defer { running = false; operation = nil }
-            if !microphone {
+            if !microphoneSettled {
                 microphone = await effects.requestMicrophone()
                 microphoneDenied = !microphone
                 return
             }
             guard permissionsReady else { return }
             do {
-                try await effects.activateDictation()
+                if !skipsDictation { try await effects.activateDictation() }
                 try Task.checkCancellation()
                 refreshPermissions()
                 if permissionsReady { step = .usage }
@@ -139,6 +157,14 @@ final class OnboardingFlow {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
         }
+    }
+
+    func skipDictation() {
+        guard step == .permissions, modelsReady, operation == nil, canSkipDictation else { return }
+        skipsDictation = true
+        error = nil
+        refreshPermissions()
+        if permissionsReady { permissionAction() }
     }
 
     @discardableResult
@@ -225,13 +251,14 @@ extension OnboardingFlow {
     // Dev-only fixtures render the shipping views without downloads, TCC or preferences.
     static func preview(stage: String) -> OnboardingFlow {
         var mic = stage == "accessibility" || stage == "permissions-ready" || stage == "usage"
-        var trusted = stage == "permissions-ready" || stage == "usage"
+        var trusted = stage == "permissions-ready" || stage == "usage" || stage == "usage-skipped"
         let flow = OnboardingFlow(effects: Effects(speech: { progress in progress(1) }, translation: {},
             translationState: { .downloading(0.3) }, cancelDownload: {},
             microphoneGranted: { mic }, accessibilityGranted: { trusted },
             requestMicrophone: { mic = true; return true },
             openMicrophoneSettings: {}, openAccessibilitySettings: { trusted = true },
             activateDictation: {}, complete: {}))
+        flow.skipsDictation = stage.hasSuffix("skipped")
         switch stage {
         case "downloading":
             flow.speech = .ready
@@ -241,10 +268,10 @@ extension OnboardingFlow {
             flow.speech = .ready
             flow.translation = .failed
             flow.error = LocalModelError.insufficientStorage(10_000_000_000).localizedDescription
-        case "permissions", "accessibility", "permissions-ready", "usage":
+        case "permissions", "accessibility", "permissions-ready", "usage", "permissions-skipped", "usage-skipped":
             flow.speech = .ready
             flow.translation = .ready
-            flow.step = stage == "usage" ? .usage : .permissions
+            flow.step = stage.hasPrefix("usage") ? .usage : .permissions
             flow.refreshPermissions()
         default: break
         }

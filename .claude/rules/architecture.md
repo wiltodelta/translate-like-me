@@ -41,11 +41,16 @@ Read before editing this domain.
   animation steps included, inside the screen's visible frame, and
   a pane taller than the screen scrolls (`SettingsLayout.maxPaneHeight`) instead
   of running under the Dock. At `Languages.maxPairs` the Add Pair button stays,
-  disabled, beside "Up to 3 pairs". The popup (`PopupController`) stays a cursor-anchored
+  disabled, beside "Up to 3 pairs". `ShortcutField` pauses every global shortcut while
+  recording, so one field records at a time and recording ends when its window
+  resigns key. The Translation pane shows `EngineStatus`'s problem for a CLI
+  engine that is missing or signed out. The popup (`PopupController`) stays a cursor-anchored
   panel that never becomes key, so its Copy / Open Settings buttons are
   deliberately not keyboard-reachable: taking focus would steal the field the
-  user is typing in. Result and correction panels register Escape while visible
-  (`PopupEscapeShortcut`) without making the panel key. A skipped insertion leaves the result available through Copy,
+  user is typing in. Every popup registers Escape while visible
+  (`PopupEscapeShortcut`) without making the panel key and
+  is announced to VoiceOver (`announce`); an error's Open Settings opens the pane that
+  fixes it (`TranslationController.settingsPane(for:)`). A skipped insertion leaves the result available through Copy,
   without overwriting a newer user copy. `LastResults` retains one nonempty
   completed result per `PopupController.ResultKind` in memory, before paste;
   failures and cancellations keep the earlier result. StatusMenu's Copy Last
@@ -138,15 +143,16 @@ Read before editing this domain.
   evidence, local-model eligibility and remaining work: `docs/first-run-recommendations.md`.
 - Onboarding (`Onboarding`, a `SettingsWindow` hosting an `NSHostingView`) uses
   three shipping screens: preparation, permissions, usage. `OnboardingFlow`
-  owns transitions with injected effects. Both models must be verified and
-  prepared before permissions; speech preparation runs without microphone
+  owns transitions with injected effects. Both models (only translation
+  when the Dictation switch, `setDictation`, is off) must be verified and prepared before permissions; speech preparation runs without microphone
   access, unloads, then the local translation download and `EngineProbe` run.
   Only the final usage action writes `didCompleteFirstRun`; closing or pausing
   never completes it. Failed preparation retries, changes in Settings invalidate
   readiness, and revoked permissions block completion. The local engine is
   seeded only for fresh profiles; explicit choices remain authoritative.
   Microphone consent follows Continue; Accessibility opens on its own action,
-  never at fresh launch. Dictation activates only after both grants. The final
+  never at fresh launch. Dictation activates only after both grants;
+  `skipDictation` goes on without the microphone (or past a failed activation) and leaves it off. The final
   screen lists Dictate, Rewrite and Translate with their actual shortcuts, or
   offers setup in the matching Settings pane when one is unassigned or no
   preset exists (user decision 2026-10-30: the seeded Improve Text preset must

@@ -22,6 +22,9 @@ struct ShortcutField: View {
     let owner: ShortcutOwner
     var mode: Mode = .chordOnly
 
+    // Recording pauses every global shortcut, so only one field records at a time.
+    private static var stopActive: (() -> Void)?
+
     @State private var recording = false
     @State private var monitor: Any?
     @State private var conflict: ShortcutOwner?
@@ -31,8 +34,9 @@ struct ShortcutField: View {
     private var label: some View {
         Text(recording ? String(localized: "Press keys…")
              : combo.map(Shortcut.display) ?? String(localized: "Record Shortcut"))
-            // Monospaced for the glyphs of a recorded combo only, not for prose.
-            .font(combo != nil && !recording ? .body.monospaced() : .body)
+            // Monospaced for the glyphs of a recorded combo only, not for prose
+            // such as "Right Option".
+            .font(combo.map(Shortcut.isOptionOnly) == false && !recording ? .body.monospaced() : .body)
             // Never truncated: a long second language squeezed "Record Shortcut"
             // to "Record Short…". The bezel's padding gives way instead; a fixed-size
             // button pushed the row past the form's width and hid the ↔.
@@ -87,14 +91,20 @@ struct ShortcutField: View {
             if recording {
                 Text(conflict?.conflict ?? recordingHint)
                     .font(.caption2)
+                    .multilineTextAlignment(.trailing)
                     .foregroundStyle(Color.secondaryText)
             }
         }
         .onDisappear { stop() }
+        // Leaving or closing the window ends recording: the paused shortcuts
+        // would otherwise stay dead in every other app.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
     }
 
     private func toggle() {
         if recording { stop(); return }
+        Self.stopActive?()
+        Self.stopActive = stop
         recording = true
         leftOption = OptionKeyGesture(keyCode: 58, initialFlags: NSEvent.modifierFlags)
         rightOption = OptionKeyGesture(keyCode: 61, initialFlags: NSEvent.modifierFlags)
@@ -145,6 +155,7 @@ struct ShortcutField: View {
 
     private func stop() {
         guard recording else { return }
+        Self.stopActive = nil
         recording = false
         conflict = nil
         if let monitor {

@@ -6,6 +6,7 @@ import Observation
 @Observable
 final class PopupModel {
     var header: String = ""
+    var symbol = PopupController.MessageSymbol.error
     var body: String = ""
     // Optional trailing action (e.g. "Open Settings" on a limit error). Set and
     // cleared as one value so the title and handler cannot drift apart.
@@ -35,44 +36,62 @@ struct PopupView: View {
         }
     }
 
+    // Errors and limits share the result popup's header, close button and text size.
     private var message: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(model.header)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.secondaryText)
-            // A capped popup scrolls; with overlay scrollers hidden until scrolled, a
-            // long translation read as complete at its seventh paragraph. The last
-            // lines fade out when more is below (UX-T05).
+        VStack(alignment: .leading, spacing: 12) {
+            PopupHeader(symbol: model.symbol.name, color: model.symbol.color, title: model.header,
+                        closeIdentifier: "message-popup-close", close: close)
             ScrollView {
                 Text(model.body)
+                    .font(.system(size: ResultPopupView.textSize))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .mask {
-                LinearGradient(
-                    stops: [.init(color: .black, location: 0),
-                            .init(color: .black, location: model.overflows ? 0.82 : 1),
-                            .init(color: .black.opacity(model.overflows ? 0.15 : 1), location: 1)],
-                    startPoint: .top, endPoint: .bottom)
-            }
+            .fadesWhenOverflowing(model.overflows)
             if let action = model.action {
-                Button(action: action.handler) {
-                    Text(action.title).primaryActionText()
+                HStack {
+                    Spacer()
+                    Button(action: action.handler) {
+                        Text(action.title).primaryActionText()
+                    }
+                        .buttonStyle(.borderedProminent)
+                        .primaryActionTint()
+                        .controlSize(.large)
+                        .accessibilityIdentifier("popup-action")
+                        // The panel never becomes key (it must not take focus from the
+                        // app being translated in), and an inactive window draws a
+                        // prominent button gray: keep the one action looking like one.
+                        .environment(\.appearsActive, true)
                 }
-                    .buttonStyle(.borderedProminent)
-                    .primaryActionTint()
-                    .controlSize(.small)
-                    .accessibilityIdentifier("popup-action")
-                    // The panel never becomes key (it must not take focus from the
-                    // app being translated in), and an inactive window draws a
-                    // prominent button gray: keep the one action looking like one.
-                    .environment(\.appearsActive, true)
             }
         }
-        .padding(12)
+        .padding(ResultPopupView.panelPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor),
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .floatingPanelBacking(cornerRadius: 20)
+    }
+}
+
+extension View {
+    // Opaque, for text contrast over any desktop. The hairline keeps the panel's
+    // edge visible over a window of the same color, where a shadow alone is lost
+    // in Dark Mode.
+    func floatingPanelBacking(cornerRadius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return background(Color(nsColor: .windowBackgroundColor), in: shape)
+            .overlay { shape.strokeBorder(Color.primary.opacity(0.15)).allowsHitTesting(false) }
+    }
+
+    // A capped popup scrolls; with overlay scrollers hidden until scrolled, a long
+    // translation read as complete at its seventh paragraph. The last lines fade
+    // out when more is below (UX-T05).
+    func fadesWhenOverflowing(_ overflows: Bool) -> some View {
+        mask {
+            LinearGradient(
+                stops: [.init(color: .black, location: 0),
+                        .init(color: .black, location: overflows ? 0.82 : 1),
+                        .init(color: .black.opacity(overflows ? 0.15 : 1), location: 1)],
+                startPoint: .top, endPoint: .bottom)
+        }
     }
 }
 
@@ -94,11 +113,10 @@ final class PopupController {
     private var escapeShortcut: PopupEscapeShortcut?
     private var dismissalTask: Task<Void, Never>?
 
-    private let width: CGFloat = 460
     private let maxHeight: CGFloat = 520
-    // Vertical chrome around the body text, without / with the action row.
-    private let bodyChrome: CGFloat = 44
-    private let bodyChromeWithAction: CGFloat = 80
+    // Vertical chrome around a message's text, without / with the action row.
+    private let bodyChrome: CGFloat = 76
+    private let bodyChromeWithAction: CGFloat = 120
 
     init(showsWindow: Bool = true,
          openURL: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) },
@@ -108,15 +126,45 @@ final class PopupController {
         self.copyText = copyText
     }
 
-    func showError(_ message: String) {
+    enum MessageSymbol {
+        case error, warning, help
+
+        var name: String {
+            switch self {
+            case .error: "xmark.circle.fill"
+            case .warning: "exclamationmark.triangle.fill"
+            case .help: "info.circle"
+            }
+        }
+
+        var color: Color {
+            switch self {
+            case .error: .red
+            case .warning: .orange
+            case .help: .secondaryText
+            }
+        }
+    }
+
+    // `settings` is the pane that fixes the problem, offered as the popup's action.
+    func showError(_ message: String, settings: SettingsPane? = nil) {
         model.header = String(localized: "Error", comment: "Popup header")
+        model.symbol = .error
         model.body = message
-        model.action = nil
+        model.action = settings.map(openSettingsAction)
         present()
+    }
+
+    private func openSettingsAction(_ pane: SettingsPane) -> (title: String, handler: () -> Void) {
+        (String(localized: "Open Settings"), { [weak self] in
+            self?.hide()
+            NotificationCenter.default.post(name: .openSettings, object: pane)
+        })
     }
 
     func showEmptyClipboardHelp() {
         model.header = String(localized: "Shortcut needs copied text", comment: "Popup header")
+        model.symbol = .help
         model.body = String(localized: "Copy text first (⌘C) or use Services from the context menu.")
         model.action = (String(localized: "Replacing Text in Place"), { [weak self] in
             guard let self else { return }
@@ -131,11 +179,9 @@ final class PopupController {
     // be switched to the other provider or auth mode.
     func showLimitReached(_ message: String) {
         model.header = String(localized: "Limit reached", comment: "Popup header")
+        model.symbol = .warning
         model.body = message + "\n\n" + String(localized: "Switch engines in Settings, or wait for the limit to reset.")
-        model.action = (String(localized: "Open Settings"), { [weak self] in
-            self?.hide()
-            NotificationCenter.default.post(name: .openSettings, object: nil)
-        })
+        model.action = openSettingsAction(.translation)
         present()
     }
 
@@ -164,9 +210,9 @@ final class PopupController {
 
         var symbol: String {
             switch self {
-            case .translation: "character.bubble"
-            case .message: "square.and.pencil"
-            case .dictation: "waveform"
+            case .translation: "translate"
+            case .message: "text.bubble"
+            case .dictation: "mic"
             }
         }
     }
@@ -185,6 +231,14 @@ final class PopupController {
     enum Correction: Equatable {
         case review(recognized: String, written: String, automatic: Bool)
         case saved
+
+        var title: String {
+            switch self {
+            case .review(_, _, true): String(localized: "Remember this correction?")
+            case .review: String(localized: "Short phrase corrections")
+            case .saved: String(localized: "Correction saved")
+            }
+        }
     }
 
     func suggestDictationCorrection(_ result: DictationResult, written: String) {
@@ -245,21 +299,21 @@ final class PopupController {
         let panel = ensurePanel()
         let mouse = NSEvent.mouseLocation
         let visibleFrame = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main)?.visibleFrame
-        let preferredWidth = result == nil && correction == nil ? width : ResultPopupView.preferredWidth
+        let preferredWidth = ResultPopupView.preferredWidth
         let panelWidth = min(preferredWidth, (visibleFrame?.width ?? preferredWidth + 16) - 16)
         let heightLimit = min(maxHeight, (visibleFrame?.height ?? maxHeight + 16) - 16)
         let naturalHeight: CGFloat
         switch correction {
         case .review(let recognized, let written, _):
             naturalHeight = CorrectionPopupView.reviewChrome
-                + measuredBodyHeight(recognized, width: panelWidth, result: true)
-                + measuredBodyHeight(written, width: panelWidth, result: true)
+                + measuredBodyHeight(recognized, width: panelWidth, inCard: true)
+                + measuredBodyHeight(written, width: panelWidth, inCard: true)
         case .saved:
             naturalHeight = CorrectionPopupView.savedHeight
         case nil:
             let chrome = result == nil ? (model.action == nil ? bodyChrome : bodyChromeWithAction)
                 : ResultPopupView.chromeHeight
-            naturalHeight = measuredBodyHeight(model.body, width: panelWidth, result: result != nil) + chrome
+            naturalHeight = measuredBodyHeight(model.body, width: panelWidth, inCard: result != nil) + chrome
         }
         // Only as tall as the content (HIG Popovers: "Avoid making a popover too
         // big"), capped so a long translation scrolls.
@@ -277,20 +331,32 @@ final class PopupController {
         }
         panel.orderFrontRegardless()
         installClickMonitor()
-        if result != nil || correction != nil {
-            if escapeShortcut == nil {
-                escapeShortcut = PopupEscapeShortcut { [weak self] in self?.hide() }
-            }
-        } else {
-            escapeShortcut = nil
+        if escapeShortcut == nil {
+            escapeShortcut = PopupEscapeShortcut { [weak self] in self?.hide() }
         }
+        announce(panel)
+    }
+
+    // The panel never takes focus, so VoiceOver has to be told that it appeared.
+    private func announce(_ panel: NSPanel) {
+        let title = model.correction?.title ?? model.resultKind?.header ?? model.header
+        let text = switch model.correction {
+        case .review(_, let written, _): written
+        case .saved: ""
+        case nil: model.body
+        }
+        panel.title = title
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+            .announcement: text.isEmpty ? title : "\(title). \(text)",
+            .priority: NSAccessibilityPriorityLevel.high.rawValue
+        ])
     }
 
     private func ensurePanel() -> PopupPanel {
         if let panel { return panel }
 
         let panel = PopupPanel(
-            contentRect: NSRect(x: 0, y: 0, width: width, height: 120),
+            contentRect: NSRect(x: 0, y: 0, width: ResultPopupView.preferredWidth, height: 120),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -310,9 +376,9 @@ final class PopupController {
         return panel
     }
 
-    private func measuredBodyHeight(_ text: String, width: CGFloat, result: Bool) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: result ? ResultPopupView.textSize : NSFont.systemFontSize)
-        let inset = result ? 2 * (ResultPopupView.panelPadding + ResultPopupView.bodyPadding) : 24
+    private func measuredBodyHeight(_ text: String, width: CGFloat, inCard: Bool) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: ResultPopupView.textSize)
+        let inset = 2 * (ResultPopupView.panelPadding + (inCard ? ResultPopupView.bodyPadding : 0))
         let bounds = (text as NSString).boundingRect(
             with: NSSize(width: width - inset, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],

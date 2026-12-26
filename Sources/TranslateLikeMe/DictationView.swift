@@ -5,8 +5,7 @@ struct DictationSettingsView: View {
     @Bindable var store: SettingsStore
     @State private var dictation = DictationController.shared
     @State private var correctionStore = DictationCorrectionStore.shared
-    @State private var correctionResult: DictationResult?
-    @State private var editingCorrections = false
+    @State private var correctionSession: CorrectionSession?
 
     var body: some View {
         @Bindable var correctionStore = correctionStore
@@ -14,22 +13,35 @@ struct DictationSettingsView: View {
             DictationSetupSections(store: store, dictation: dictation)
             DictationVocabularySection(vocabulary: $store.dictationVocabulary)
             Section {
-                Button("Edit Corrections…") {
-                    correctionResult = dictation.lastCorrectableResult
-                    editingCorrections = true
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    let count = correctionStore.corrections.count
+                    (count == 0 ? Text("No saved corrections") : Text("Saved corrections: \(count)"))
+                        .foregroundStyle(Color.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Edit Corrections…") {
+                        correctionSession = CorrectionSession(result: dictation.lastCorrectableResult)
+                    }
+                    .disabled(dictation.lastCorrectableResult == nil && correctionStore.corrections.isEmpty)
+                    .accessibilityIdentifier("edit-dictation-corrections")
                 }
-                .disabled(dictation.lastCorrectableResult == nil && correctionStore.corrections.isEmpty)
-                .accessibilityIdentifier("edit-dictation-corrections")
+            } header: {
+                Text("Short phrase corrections")
             } footer: {
                 Text("Correct your latest short dictation to remember it on this Mac.")
                     .foregroundStyle(Color.secondaryText)
             }
         }
         .settingsPane()
-        .sheet(isPresented: $editingCorrections) {
-            DictationCorrectionsEditor(result: correctionResult, store: correctionStore)
+        // The item carries the result: `isPresented` would build the sheet with the state from before the click.
+        .sheet(item: $correctionSession) { session in
+            DictationCorrectionsEditor(result: session.result, store: correctionStore)
         }
     }
+}
+
+private struct CorrectionSession: Identifiable {
+    let id = UUID()
+    let result: DictationResult?
 }
 
 // Settings and first-run setup share the same enable, shortcut and model flow.
@@ -249,12 +261,7 @@ private struct DictationLanguageCoverage: View {
         let missing = dictation.model.unsupported(languages)
         if !missing.isEmpty {
             let names = missing.map(Languages.displayName(for:)).formatted(.list(type: .and))
-            Label {
-                Text("This model does not recognize speech in: \(names).")
-            } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            }
-            .fixedSize(horizontal: false, vertical: true)
+            WarningLabel(String(localized: "This model does not recognize speech in: \(names)."))
             let better = DictationModel.covering(languages, preferring: dictation.model)
             if better != dictation.model {
                 Button("Use \(better.title)") { dictation.selectModel(better) }
@@ -280,11 +287,7 @@ struct DictationPreparationStatus: View {
                         .accessibilityValue(Text(dictation.progress, format: .percent.precision(.fractionLength(0))))
                 }
             } else if let error = dictation.error {
-                Label {
-                    Text(error)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                }
+                WarningLabel(error)
                 Button("Try Again") { dictation.prepare() }
             } else if dictation.phase == .ready {
                 Text("Ready").foregroundStyle(Color.secondaryText)

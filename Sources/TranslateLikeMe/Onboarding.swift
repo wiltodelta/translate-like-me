@@ -34,8 +34,6 @@ struct OnboardingView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: "Translate Like Me").font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.secondaryText).padding(.bottom, 24)
                 switch flow.step {
                 case .preparation: preparation
                 case .permissions: permissions
@@ -58,7 +56,7 @@ struct OnboardingView: View {
 
     private var preparation: some View {
         Group {
-            heading("Preparing your app", detail: """
+            heading("Set up your models", detail: """
                 We chose local models for your Mac. Download them once to get started.
                 """)
             VStack(alignment: .leading, spacing: 6) {
@@ -75,10 +73,23 @@ struct OnboardingView: View {
                 }
             }.padding(.top, 20)
             VStack(alignment: .leading, spacing: 20) {
-                OnboardingModelRow(symbol: "mic", title: "Dictation", name: Settings.dictationModel.title,
-                         detail: Settings.dictationModel.summary, state: flow.speech,
-                                   progress: speechProgress)
-                OnboardingModelRow(symbol: "character.bubble", title: "Translation", name: store.localModel.title,
+                HStack(alignment: .top) {
+                    OnboardingModelRow(symbol: "mic", title: "Dictation", name: Settings.dictationModel.title,
+                                       detail: flow.skipsDictation
+                                           ? String(localized: "You can set it up later in Settings.")
+                                           : Settings.dictationModel.summary,
+                                       state: flow.skipsDictation ? .waiting : flow.speech,
+                                       progress: speechProgress)
+                    Toggle("Enable dictation", isOn: Binding {
+                        !flow.skipsDictation
+                    } set: {
+                        flow.setDictation($0)
+                    })
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    .disabled(flow.running)
+                    .accessibilityIdentifier("onboarding.dictation")
+                }
+                OnboardingModelRow(symbol: "translate", title: "Translation", name: store.localModel.title,
                          detail: store.localModel.downloadSummary, state: flow.translation,
                                    progress: translationProgress)
             }
@@ -90,30 +101,28 @@ struct OnboardingView: View {
                 LabeledContent("Translation engine") { Text(store.provider.name) }.font(.system(size: 13))
                     .padding(.top, 12)
             }
-            if flow.running {
-                ProgressView(value: preparationProgress).padding(.top, 20)
-                    .accessibilityLabel("Model preparation")
-            }
             errorMessage
             Spacer(minLength: 20)
-            Text("We'll verify both models before asking for macOS permissions. Downloads can be resumed.")
+            Text(flow.skipsDictation
+                 ? "We'll verify the model before asking for macOS permissions. Downloads can be resumed."
+                 : "We'll verify both models before asking for macOS permissions. Downloads can be resumed.")
                 .font(.system(size: 13)).foregroundStyle(Color.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 if flow.running {
-                    Button("Pause") { flow.pause() }.accessibilityIdentifier("onboarding.pause")
+                    Button("Pause") { flow.pause() }.controlSize(.large).accessibilityIdentifier("onboarding.pause")
                 } else if !flow.modelsReady {
                     Button { flow.prepare() } label: { Text(downloadAction).primaryActionText() }
                         .onboardingPrimaryAction()
                         .keyboardShortcut(.defaultAction)
                         .accessibilityIdentifier("onboarding.download")
-                    if flow.error != nil { Button("Settings…") { openSettings(.translation) } }
+                    if flow.error != nil { Button("Settings…") { openSettings(.translation) }.controlSize(.large) }
                 }
                 Spacer()
                 Button { flow.continueFromPreparation() } label: {
                     Text("Continue").primaryActionText(enabled: flow.modelsReady)
                 }
-                    .onboardingPrimaryAction()
+                    .onboardingAction(isPrimary: flow.modelsReady)
                     .keyboardShortcut(flow.modelsReady ? .defaultAction : nil)
                     .disabled(!flow.modelsReady || flow.running)
                     .accessibilityIdentifier("onboarding.continue")
@@ -121,44 +130,16 @@ struct OnboardingView: View {
         }
     }
 
-    private var permissions: some View {
-        Group {
-            heading("Access for dictation and text", detail: "Your models are ready.")
-            VStack(alignment: .leading, spacing: 28) {
-                permissionRow("mic", title: "Microphone",
-                              detail: "For speech recognition while you hold the dictation key.",
-                              ready: flow.microphone)
-                if flow.requiresAccessibility {
-                    permissionRow("hand.raised", title: "Accessibility",
-                                  detail: "To read selected text and insert results in the app you're using.",
-                                  ready: flow.accessibility, waiting: !flow.microphone)
-                }
-            }.padding(.top, 34)
-            errorMessage
-            if flow.running {
-                ProgressView().controlSize(.small).padding(.top, 12).accessibilityLabel("Model preparation")
-            }
-            Spacer(minLength: 20)
-            Divider()
-            Text(permissionExplanation).font(.system(size: 13)).foregroundStyle(Color.secondaryText)
-                .fixedSize(horizontal: false, vertical: true).padding(.top, 20)
-            Button { flow.permissionAction() } label: {
-                Text(permissionAction).primaryActionText(enabled: !flow.running)
-                    .frame(maxWidth: .infinity)
-            }
-            .onboardingPrimaryAction()
-            .keyboardShortcut(.defaultAction)
-            .frame(maxWidth: .infinity).padding(.top, 20)
-            .disabled(flow.running).accessibilityIdentifier("onboarding.permission")
-        }
-    }
-
     private var usage: some View {
         Group {
             heading("Dictate, rewrite and translate",
                     detail: "Dictate into text fields. Rewrite rough notes and translate selected passages.")
-            VStack(spacing: 28) {
-                if let shortcut = store.dictationShortcut.map({ combo in
+            VStack(spacing: 22) {
+                if flow.skipsDictation && DictationController.shared.phase != .ready {
+                    setup("mic", title: "Dictate",
+                          detail: "Turn on dictation in Settings when you want to speak instead of typing.",
+                          action: "Set Up Dictation…", pane: .dictation)
+                } else if let shortcut = store.dictationShortcut.map({ combo in
                     AppEdition.current == .appStore && Shortcut.isOptionOnly(combo)
                         && !BridgeClient.shared.canInsertDirectly
                         ? AppEdition.appStoreDefaultDictationShortcut
@@ -191,13 +172,13 @@ struct OnboardingView: View {
                 if let pair = store.pairs.first(where: { $0.isComplete && $0.shortcut != nil })
                     ?? store.pairs.first(where: \.isComplete) {
                     if let shortcut = pair.shortcut {
-                        instruction("character.bubble", title: "Translate", shortcut: Shortcut.display(shortcut),
+                        instruction("translate", title: "Translate", shortcut: Shortcut.display(shortcut),
                                     detail: """
                                         Select text and press your shortcut. If insertion isn't available, copy the \
                                         translation from the result window.
                                         """)
                     } else {
-                        setup("character.bubble", title: "Translate",
+                        setup("translate", title: "Translate",
                               detail: "Set a translation shortcut in Settings to translate selected text.",
                               action: "Set Translation Shortcut…", pane: .general)
                     }
@@ -208,8 +189,8 @@ struct OnboardingView: View {
                         Button("Choose Languages…") { openSettings(.general) }
                     }
                 }
-            }.padding(.top, 34)
-            Spacer(minLength: 28)
+            }.padding(.top, 28)
+            Spacer(minLength: 20)
             Divider()
             Text("""
                 You can change models, languages and everything else in Settings. Open it from the \
@@ -239,30 +220,13 @@ struct OnboardingView: View {
         }
     }
 
-    private func permissionRow(_ symbol: String, title: LocalizedStringKey,
-                               detail: LocalizedStringKey, ready: Bool, waiting: Bool = false) -> some View {
-        HStack(alignment: .top, spacing: 16) {
-            Image(systemName: symbol).font(.system(size: 24)).frame(width: 32, height: 34).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 9) {
-                Text(title).font(.system(size: 18, weight: .semibold))
-                Text(detail).font(.system(size: 14)).lineSpacing(4).foregroundStyle(Color.secondaryText)
-                if ready {
-                    Label("Access granted", systemImage: "checkmark.circle.fill").font(.system(size: 13))
-                } else if waiting {
-                    Text("Next step").font(.system(size: 13)).foregroundStyle(Color.secondaryText)
-                } else {
-                    Text("Permission required").font(.system(size: 13)).foregroundStyle(Color.secondaryText)
-                }
-            }
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     // A feature whose shortcut or item is missing, with the button that sets it up.
     private func setup(_ symbol: String, title: LocalizedStringKey, detail: LocalizedStringKey,
                        action: LocalizedStringKey, pane: SettingsPane) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             instruction(symbol, title: title, shortcut: nil, detail: detail)
-            Button(action) { openSettings(pane) }
+            // Under the text, past the 32 pt symbol and its 16 pt spacing.
+            Button(action) { openSettings(pane) }.padding(.leading, 48)
         }
     }
 
@@ -275,7 +239,7 @@ struct OnboardingView: View {
                     Text(title).font(.system(size: 18, weight: .semibold))
                     Spacer(minLength: 12)
                     if let shortcut {
-                        Text(shortcut).font(.system(size: 13, weight: .medium, design: .monospaced))
+                        Text(shortcut).font(.system(size: 13, weight: .medium))
                             .padding(.horizontal, 10).padding(.vertical, 5)
                             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
                     }
@@ -288,37 +252,14 @@ struct OnboardingView: View {
 
     @ViewBuilder private var errorMessage: some View {
         if let error = flow.error {
-            Label {
-                Text(error).foregroundStyle(Color.primary)
-            } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            }
-            .font(.system(size: 13))
-            .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+            WarningLabel(error).font(.system(size: 13)).padding(.top, 12)
         }
     }
 
     private var downloadAction: LocalizedStringKey {
-        flow.error == nil ? "Download Models" : "Try Again"
+        if flow.error != nil { return "Try Again" }
+        return flow.skipsDictation ? "Download Model" : "Download Models"
     }
-
-    private var permissionAction: LocalizedStringKey {
-        !flow.microphone && !flow.microphoneDenied || flow.permissionsReady ? "Continue" : "Open System Settings…"
-    }
-
-    private var permissionExplanation: LocalizedStringKey {
-        if flow.permissionsReady {
-            return flow.requiresAccessibility
-                ? "Both permissions are granted. Continue to see how to use the app."
-                : "Microphone access is granted. Continue to see how to use the app."
-        }
-        if !flow.microphone && !flow.microphoneDenied {
-            return "Continue opens the macOS microphone prompt. You decide whether to allow access."
-        }
-        return "Enable Translate Like Me in the system list, then return here."
-    }
-
-    private var preparationProgress: Double { (speechProgress + translationProgress) / 2 }
 
     private var speechProgress: Double {
         switch flow.speech {
@@ -341,6 +282,89 @@ struct OnboardingView: View {
     }
 }
 
+// The permissions screen.
+private extension OnboardingView {
+    var permissions: some View {
+        Group {
+            heading("Access for dictation and text", detail: "Your models are ready.")
+            VStack(alignment: .leading, spacing: 28) {
+                permissionRow("mic", title: "Microphone",
+                              detail: "For speech recognition while you hold the dictation key.",
+                              ready: flow.microphone, skipped: flow.skipsDictation)
+                if flow.requiresAccessibility {
+                    permissionRow("hand.raised", title: "Accessibility",
+                                  detail: "To read selected text and insert results in the app you're using.",
+                                  ready: flow.accessibility, waiting: !flow.microphoneSettled)
+                }
+            }.padding(.top, 34)
+            errorMessage
+            if flow.running {
+                ProgressView().controlSize(.small).padding(.top, 12).accessibilityLabel("Model preparation")
+            }
+            Spacer(minLength: 20)
+            Divider()
+            Text(permissionExplanation).font(.system(size: 13)).foregroundStyle(Color.secondaryText)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 20)
+            Button { flow.permissionAction() } label: {
+                Text(permissionAction).primaryActionText(enabled: !flow.running)
+                    .frame(maxWidth: .infinity)
+            }
+            .onboardingPrimaryAction()
+            .keyboardShortcut(.defaultAction)
+            .frame(maxWidth: .infinity).padding(.top, 20)
+            .disabled(flow.running).accessibilityIdentifier("onboarding.permission")
+            if flow.canSkipDictation {
+                Button { flow.skipDictation() } label: {
+                    Text("Continue Without Dictation").frame(maxWidth: .infinity)
+                }
+                .onboardingAction(isPrimary: false)
+                .padding(.top, 10)
+                .disabled(flow.running).accessibilityIdentifier("onboarding.skip-dictation")
+            }
+        }
+    }
+
+    func permissionRow(_ symbol: String, title: LocalizedStringKey, detail: LocalizedStringKey,
+                       ready: Bool, skipped: Bool = false, waiting: Bool = false) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            Image(systemName: symbol).font(.system(size: 24)).frame(width: 32, height: 34).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 9) {
+                Text(title).font(.system(size: 18, weight: .semibold))
+                Text(detail).font(.system(size: 14)).lineSpacing(4).foregroundStyle(Color.secondaryText)
+                if ready {
+                    Label("Access granted", systemImage: "checkmark.circle.fill").font(.system(size: 13))
+                } else if skipped {
+                    Text("You can set it up later in Settings.").font(.system(size: 13))
+                        .foregroundStyle(Color.secondaryText)
+                } else if waiting {
+                    Text("Next step").font(.system(size: 13)).foregroundStyle(Color.secondaryText)
+                } else {
+                    Text("Permission required").font(.system(size: 13)).foregroundStyle(Color.secondaryText)
+                }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    var permissionAction: LocalizedStringKey {
+        flow.canPromptForMicrophone || flow.permissionsReady ? "Continue" : "Open System Settings…"
+    }
+
+    var permissionExplanation: LocalizedStringKey {
+        if flow.permissionsReady {
+            if flow.skipsDictation {
+                return "Accessibility access is granted. Continue to see how to use the app."
+            }
+            return flow.requiresAccessibility
+                ? "Both permissions are granted. Continue to see how to use the app."
+                : "Microphone access is granted. Continue to see how to use the app."
+        }
+        if flow.canPromptForMicrophone {
+            return "Continue opens the macOS microphone prompt. You decide whether to allow access."
+        }
+        return "Enable Translate Like Me in the system list, then return here."
+    }
+}
+
 private struct OnboardingModelRow: View {
     let symbol: String
     let title: LocalizedStringKey
@@ -359,12 +383,7 @@ private struct OnboardingModelRow: View {
                 if state == .ready {
                     Label("Ready", systemImage: "checkmark.circle.fill").font(.system(size: 13))
                 } else if state == .failed {
-                    Label {
-                        Text("Preparation failed").foregroundStyle(Color.primary)
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    }
-                    .font(.system(size: 13))
+                    WarningLabel(String(localized: "Preparation failed")).font(.system(size: 13))
                 } else if case .working = state {
                     if progress >= 1 {
                         HStack {
@@ -382,6 +401,11 @@ private struct OnboardingModelRow: View {
 }
 
 private extension View {
+    // One prominent action per screen: a step that is not available yet stays plain.
+    @ViewBuilder func onboardingAction(isPrimary: Bool) -> some View {
+        if isPrimary { onboardingPrimaryAction() } else { buttonStyle(.bordered).controlSize(.large) }
+    }
+
     // White text on the standard button blue measured 4.02:1. Scope the
     // selection backing to primary buttons, preserving normal controls' colors.
     func onboardingPrimaryAction() -> some View {

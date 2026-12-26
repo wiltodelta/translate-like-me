@@ -4,7 +4,8 @@ import SwiftUI
 // keeps work alive when this sheet closes.
 struct ModelManagementView<Model: Identifiable>: View {
     let title: String
-    var footer = ""
+    // Shown while the selected model is downloaded and cannot be removed.
+    let footer: String
     let models: [Model]
     let name: (Model) -> String
     let summary: (Model) -> String
@@ -22,17 +23,15 @@ struct ModelManagementView<Model: Identifiable>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(title).font(.headline)
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(models) { model in
-                        row(model)
-                        if model.id != models.last?.id { Divider() }
-                    }
+            VStack(spacing: 0) {
+                ForEach(models) { model in
+                    row(model)
+                    if model.id != models.last?.id { Divider() }
                 }
-                .padding(.horizontal, 12)
             }
+            .padding(.horizontal, 12)
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-            if !footer.isEmpty {
+            if models.contains(where: { selected($0) && state($0) == .ready && !canRemove($0) }) {
                 Text(footer).foregroundStyle(Color.secondaryText).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
@@ -46,7 +45,7 @@ struct ModelManagementView<Model: Identifiable>: View {
         }
         .onExitCommand { dismiss() }
         .padding(20)
-        .frame(width: 520, height: sheetHeight)
+        .frame(width: 520)
         .sheet(item: $pendingRemoval, onDismiss: {
             guard let model = confirmedRemoval else { return }
             confirmedRemoval = nil
@@ -59,14 +58,6 @@ struct ModelManagementView<Model: Identifiable>: View {
                     pendingRemoval = nil
                 }
         })
-    }
-
-    private var sheetHeight: CGFloat {
-        switch models.count {
-        case 1: 260
-        case 0, 2: 440
-        default: 560
-        }
     }
 
     private func row(_ model: Model) -> some View {
@@ -130,7 +121,7 @@ struct ModelDownloadStatus: View {
             case .ready: Text("Downloaded")
             case .removing: Text("Removing…")
             case .preparing(let fraction): ProgressView("Preparing…", value: fraction)
-            case .failed(let message): Text(message).fixedSize(horizontal: false, vertical: true)
+            case .failed(let message): WarningLabel(message)
             case .downloading(1), .checking: ProgressView("Checking…")
             case .downloading(let fraction):
                 ProgressView(value: fraction) {

@@ -14,23 +14,9 @@ struct ResultPopupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 10) {
-                Image(systemName: kind.symbol)
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(Color.secondaryText)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(kind.header)
-                        .font(.system(size: 15, weight: .semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Couldn't insert the text")
-                        .font(.callout)
-                        .foregroundStyle(Color.secondaryText)
-                }
-                Spacer(minLength: 8)
-                PopupCloseButton(action: close)
-                    .accessibilityIdentifier("result-popup-close")
-            }
+            PopupHeader(symbol: kind.symbol, color: .secondaryText, title: kind.header,
+                        subtitle: "Couldn't insert the text",
+                        closeIdentifier: "result-popup-close", close: close)
             ScrollView {
                 Text(model.body)
                     .font(.system(size: Self.textSize))
@@ -40,6 +26,7 @@ struct ResultPopupView: View {
                     .accessibilityIdentifier("result-popup-text")
             }
             .defaultScrollAnchor(.top)
+            .fadesWhenOverflowing(model.overflows)
             .id(model.resultID)
             .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
             .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -69,11 +56,43 @@ struct ResultPopupView: View {
         }
         .padding(Self.panelPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 20))
+        .floatingPanelBacking(cornerRadius: 20)
+    }
+}
+
+struct PopupHeader: View {
+    let symbol: String
+    let color: Color
+    let title: String
+    var subtitle: LocalizedStringKey?
+    let closeIdentifier: String
+    let close: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(color)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.callout)
+                        .foregroundStyle(Color.secondaryText)
+                }
+            }
+            Spacer(minLength: 8)
+            PopupCloseButton(action: close)
+                .accessibilityIdentifier(closeIdentifier)
+        }
     }
 }
 
 struct PopupCloseButton: View {
+    var label: LocalizedStringKey = "Close"
     let action: () -> Void
 
     var body: some View {
@@ -85,6 +104,6 @@ struct PopupCloseButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("Close"))
+        .accessibilityLabel(label)
     }
 }

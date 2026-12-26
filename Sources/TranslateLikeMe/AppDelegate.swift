@@ -96,14 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if Bundle.main.bundleIdentifier == "com.wiltodelta.translatelikeme.dev",
            let preview = UserDefaults.standard.string(forKey: "resultPopupPreview") {
-            let kind: PopupController.ResultKind = switch preview {
-            case "translation": .translation
-            case "rewrite": .message
-            default: .dictation
-            }
-            let sample = "Коммит готов. Проверь, пожалуйста, тесты и отправь изменения в основную ветку."
-            let text = preview == "long" ? Array(repeating: sample, count: 30).joined(separator: "\n\n") : sample
-            PopupController.shared.showResult(text, kind: kind)
+            previewPopup(preview)
         }
         previewAutomaticCorrection()
         if let preview = dictationPreview, preview != "settings" {
@@ -114,6 +107,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             DictationIndicator.shared.preview(phase)
         }
+    }
+
+    private func previewPopup(_ preview: String) {
+        switch preview {
+        case "error":
+            PopupController.shared.showError(LocalModelError.notDownloaded(.gemma4E2B).localizedDescription,
+                                             settings: .translation)
+            return
+        case "limit":
+            PopupController.shared.showLimitReached("Usage limit reached. Resets at 18:00.")
+            return
+        default: break
+        }
+        let kind: PopupController.ResultKind = switch preview {
+        case "translation": .translation
+        case "rewrite": .message
+        default: .dictation
+        }
+        let sample = "Коммит готов. Проверь, пожалуйста, тесты и отправь изменения в основную ветку."
+        let text = preview == "long" ? Array(repeating: sample, count: 30).joined(separator: "\n\n") : sample
+        PopupController.shared.showResult(text, kind: kind)
     }
 
     private func restoreLocalModels(preview: String?) {

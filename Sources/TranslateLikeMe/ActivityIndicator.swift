@@ -28,16 +28,13 @@ struct ActivityIndicatorContent: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: cancel) {
-                Image(systemName: "xmark").frame(width: 28, height: 28)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(cancelTitle)
-            .accessibilityIdentifier("activity-cancel")
+            PopupCloseButton(label: cancelTitle, action: cancel)
+                .help(cancelTitle)
+                .accessibilityIdentifier("activity-cancel")
         }
         .padding(16)
         .frame(width: 280, height: 80)
-        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 16))
+        .floatingPanelBacking(cornerRadius: 16)
     }
 }
 

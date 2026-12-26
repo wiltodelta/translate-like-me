@@ -4,7 +4,9 @@ Translation and Dictation keep their working-model pickers in Settings. Both
 use **Manage Models…** to open `ModelManagementView`: all available models,
 their descriptions, the selected model, download state and
 Download / Cancel / Remove Download actions. A download continues after Done;
-removal requires confirmation. Closing the sheet does not change the selection.
+removal requires confirmation. The sheet explains why the selected model cannot be
+removed only while that model is downloaded. Closing the sheet does not change the
+selection.
 
 Every download resumes. Cancel, quit or a failure keeps finished files and the
 partial one, and the next Download continues from there; a dropped connection or
@@ -18,7 +20,8 @@ an observable state, and a failed removal remains visible instead of being
 logged alone.
 
 General settings shows the RAIW download size and progress beside its Download
-or Cancel action. After it is ready, Manage Models opens the single-model sheet.
+or Cancel action. The Translation pane offers the same direct Download for its
+selected model. After RAIW is ready, Manage Models opens the single-model sheet.
 Turn off result polishing to remove the download. The manager rechecks the
 switch when removal is confirmed.
 

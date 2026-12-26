@@ -83,11 +83,13 @@ private struct RewritePresetRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 TextField("Name", text: $preset.name, prompt: Text("Preset name"))
                     .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
                     .accessibilityLabel("Preset name")
                     .frame(maxWidth: 200)
                 Spacer(minLength: 8)
                 ShortcutField(combo: $preset.shortcut, usedBy: usedBy, owner: .preset(preset.title))
-                RemoveButton(help: "Remove this preset", label: "Remove the \(preset.title) preset", action: remove)
+                RemoveButton(help: "Remove this preset", label: "Remove the \(preset.title) preset",
+                             question: "Remove the \(preset.title) preset?", action: remove)
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 (style.isEmpty ? Text("Clear, neutral message, no writing style") : Text(style))

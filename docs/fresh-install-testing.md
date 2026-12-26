@@ -151,6 +151,8 @@ compare the installed release with the candidate build separately.
 2. On the second screen, request microphone access explicitly, then open
    Accessibility. Enable the app in macOS and return. Check denied/revoked grants
    and the route back to System Settings. No grant may be inferred from a click.
+   Continue Without Dictation must reach usage without a microphone prompt and
+   leave dictation off, with a Set Up Dictation route.
 3. Continue after both grants, wait for dictation readiness, then check the final
    usage screen's actual shortcuts and Settings route. Its final button alone
    marks completion. Relaunch and verify onboarding stays closed.

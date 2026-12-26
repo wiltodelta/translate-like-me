@@ -17,15 +17,21 @@ struct ResultPolishingSection: View {
         } header: {
             Text("Result polishing")
         } footer: {
-            Text("""
-                Runs a second pass on this Mac for more natural wording. \
-                Requires \(Int(model.minimumMemory >> 30)) GB of memory.
-                """, comment: "The placeholder is the minimum memory in gigabytes")
-                .foregroundStyle(Color.secondaryText)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("""
+                    Runs a second pass on this Mac for more natural wording. \
+                    Requires \(Int(model.minimumMemory >> 30)) GB of memory.
+                    """, comment: "The placeholder is the minimum memory in gigabytes")
+                if !isEnabled && downloads.fits(model) && downloads.state(of: model) != .ready {
+                    Text("Download the model to turn this on.")
+                }
+            }
+            .foregroundStyle(Color.secondaryText)
         }
         .onAppear { downloads.refresh() }
         .sheet(isPresented: $managingModel) {
             ModelManagementView(title: String(localized: "Result polishing"),
+                footer: String(localized: "To remove the model, turn off result polishing first."),
                 models: [model], name: { $0.title }, summary: { $0.summary }, selected: { _ in isEnabled },
                 state: { downloads.state(of: $0) },
                 canDownload: { downloads.canDownload($0) },
@@ -59,7 +65,7 @@ struct ResultPolishingSection: View {
 
     @ViewBuilder private func downloadControls(_ state: ModelDownloadState) -> some View {
         if state == .notDownloaded && downloads.fits(model) {
-            Text(model.downloadSummary).foregroundStyle(Color.secondaryText)
+            Text(model.downloadBytes, format: .byteCount(style: .file)).foregroundStyle(Color.secondaryText)
         } else {
             ModelDownloadStatus(state: state)
         }
