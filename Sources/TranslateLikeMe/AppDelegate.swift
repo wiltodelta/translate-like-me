@@ -206,6 +206,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         settingsTabs?.select(pane)
         settingsWindow.map(show)
+        if let tabs = settingsTabs {
+            ReviewPrompt.requestIfEligible(in: tabs)
+        }
     }
 
     private func previewAutomaticCorrection() {

@@ -164,8 +164,10 @@ final class TranslationController {
                     interaction.showEmptyClipboard()
                 case .pasted:
                     log.info("\(action, privacy: .public) done, selection replaced")
+                    ReviewPrompt.recordCompletedAction()
                 case .result(let result):
                     log.info("\(action, privacy: .public) done, result shown without automatic insertion")
+                    ReviewPrompt.recordCompletedAction()
                     interaction.showResult(result, kind)
                 }
             } catch where Task.isCancelled || error is CancellationError {

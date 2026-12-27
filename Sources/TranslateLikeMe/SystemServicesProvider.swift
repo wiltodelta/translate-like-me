@@ -74,6 +74,7 @@ final class SystemServicesProvider: NSObject {
             do {
                 let output = try await transform(input)
                 LastResults.shared.record(output, kind: kind)
+                ReviewPrompt.recordCompletedAction()
                 outcome = .success(output)
             } catch {
                 outcome = .failure(error)

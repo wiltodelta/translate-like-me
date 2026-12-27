@@ -280,18 +280,18 @@ final class DictationController {
                     guard session.accepts(id, in: .recognizing), !Task.isCancelled else { return }
                     dictationLog.notice("Dictation recognition started")
                     let result = try await engine.transcribeResult(audio)
-                    let text = result.text
-                    dictationLog.notice("Dictation recognition finished, empty \(text.isEmpty)")
+                    dictationLog.notice("Dictation recognition finished, empty \(result.text.isEmpty)")
                     guard session.accepts(id, in: .recognizing), !Task.isCancelled else { return }
-                    guard !text.isEmpty else {
+                    guard !result.text.isEmpty else {
                         session.transition(.ready, for: id)
                         return
                     }
                     lastCorrectableResult = result.correctable ? result : nil
-                    results.record(text, kind: .dictation)
+                    results.record(result.text, kind: .dictation)
                     let delivered = try await interaction.deliver?(result) ?? false
                     guard session.accepts(id, in: .recognizing), !Task.isCancelled else { return }
-                    if !delivered { interaction.showResult(text) }
+                    if !delivered { interaction.showResult(result.text) }
+                    ReviewPrompt.recordCompletedAction()
                     session.transition(.ready, for: id)
                 } catch { handle(error, id: id) }
             }
