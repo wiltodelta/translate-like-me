@@ -67,14 +67,16 @@ preparation, preview, approval and live verification.
 
 ## Code quality
 
-- `bash maintain.sh` is the two-tier gate: `cargo fmt --all -- --check`, 500-line file cap
-  across `crates/*.rs` (split growing concerns into sibling modules instead of
+- `bash maintain.sh` is the two-tier gate: when `crates/` or `Cargo.*` changed,
+  `target/swift-ffi/libtlm_ffi.a` is absent, or `--release` (`GATE_RELEASE=1`)
+  is passed, it runs `cargo fmt --all -- --check`, the 500-line file cap across
+  `crates/*.rs` (split growing concerns into sibling modules instead of
   compressing code), `cargo clippy --workspace --all-targets -- -D warnings`,
-  `cargo test --workspace`, `target/swift-ffi/libtlm_ffi.a` refresh (rebuilt
-  when `crates/` or `Cargo.lock` changed, the archive is absent, or `--release`
-  is passed), `swiftlint lint --fix && swiftlint lint --strict --quiet`, `swift
-  test`, `./build.sh`, and fix-aware `osv-scanner --lockfile=Cargo.lock` on
-  `Cargo.lock` diffs or `--release` (`GATE_RELEASE=1`). Standalone `swift build`
+  `cargo test --workspace`, and rebuilds `target/swift-ffi/libtlm_ffi.a`; it
+  always runs `swiftlint lint --fix && swiftlint lint --strict --quiet` and
+  `swift test`; it runs fix-aware `osv-scanner --lockfile=Cargo.lock` on
+  `Cargo.lock` diffs or `--release`; and it builds the release `.app` bundle
+  (`./build.sh`) only on `--release` (`GATE_RELEASE=1`). Standalone `swift build`
   / `swift test` links `target/swift-ffi/libtlm_ffi.a`, so refresh that archive
   (`cargo build --release --target aarch64-apple-darwin -p tlm-ffi && cp
   target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a`,

@@ -62,29 +62,36 @@ if fixable:
 PY
 }
 
-cargo fmt --all
-cargo fmt --all -- --check
-
-OVER_LIMIT="$(find crates -name '*.rs' -print0 | xargs -0 wc -l | awk '$2 != "total" && $1 > 500 {print}')"
-if [[ -n "$OVER_LIMIT" ]]; then
-    echo "error: Rust source files exceed 500-line limit:" >&2
-    echo "$OVER_LIMIT" >&2
-    exit 1
-fi
-
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-
 rust_changed=0
-if ! git diff --quiet HEAD -- crates Cargo.toml Cargo.lock 2>/dev/null; then
+if ! git diff --quiet HEAD -- crates Cargo.toml Cargo.lock 2>/dev/null \
+    || [[ -n "$(git ls-files --others --exclude-standard -- crates Cargo.toml Cargo.lock 2>/dev/null || true)" ]]; then
+    rust_changed=1
+elif [[ -f target/swift-ffi/libtlm_ffi.a ]] \
+    && [[ -n "$(find crates Cargo.toml Cargo.lock -newer target/swift-ffi/libtlm_ffi.a -print -quit 2>/dev/null || true)" ]]; then
     rust_changed=1
 fi
+
 if [[ "$MODE" = "release" || "$rust_changed" -eq 1 || ! -f target/swift-ffi/libtlm_ffi.a ]]; then
+    cargo fmt --all
+    cargo fmt --all -- --check
+
+    OVER_LIMIT="$(find crates -name '*.rs' -print0 | xargs -0 wc -l | awk '$2 != "total" && $1 > 500 {print}')"
+    if [[ -n "$OVER_LIMIT" ]]; then
+        echo "error: Rust source files exceed 500-line limit:" >&2
+        echo "$OVER_LIMIT" >&2
+        exit 1
+    fi
+
+    cargo clippy --workspace --all-targets -- -D warnings
+    cargo test --workspace
+
     cargo build --release --target aarch64-apple-darwin -p tlm-ffi
     mkdir -p target/swift-ffi
     if ! cmp -s target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a; then
         cp target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a
     fi
+else
+    echo "Skipping Rust checks and FFI rebuild (crates/ and Cargo.* unchanged and libtlm_ffi.a exists; use --release for full run)"
 fi
 
 swiftlint lint --fix
@@ -104,6 +111,10 @@ if [[ "$MODE" = "release" ]] || ! git diff --quiet HEAD -- Cargo.lock 2>/dev/nul
     run_fix_aware_cargo_audit
 fi
 
-# The bundle, not a bare `swift build -c release`: assembly, actool, Sparkle
-# embedding, signing and the SDK stamp check would otherwise run only in CI.
-./build.sh
+# The release bundle runs on --release (assembly, actool, Sparkle embedding,
+# signing, and SDK stamp check); ordinary commit gates stop after swift test.
+if [[ "$MODE" = "release" ]]; then
+    ./build.sh
+else
+    echo "Skipping release .app bundle build (use --release or GATE_RELEASE=1 for ./build.sh)"
+fi

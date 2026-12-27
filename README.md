@@ -196,7 +196,7 @@ The development app has its own settings and permissions. Without the
 maintainer's Developer ID in your keychain, it is signed ad hoc and macOS may
 ask for Accessibility again after rebuilding.
 
-Run `bash maintain.sh` for lint, tests, and bundle assembly.
+Run `bash maintain.sh` for lint and tests (plus Rust checks when `crates/` or `Cargo.*` changed); pass `--release` (or `GATE_RELEASE=1`) to also build the `.app` bundle and run the lockfile audit.
 `./capture-screenshots.sh` regenerates both sets of screenshots; it requires
 Accessibility and Screen Recording in a separate macOS VM. It refuses a physical
 Mac by default. Use `./capture-screenshots.sh --host` only for explicitly agreed
