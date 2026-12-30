@@ -1,0 +1,52 @@
+<!doctype html><meta charset=utf-8>
+<!-- Mac App Store screenshots, 1440 x 900 at 2x. Render with render.py. -->
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+section{width:1440px;height:900px;position:relative;overflow:hidden;color:white;background:linear-gradient(155deg,#111431 17%,#353463 61%,#ffc6b2 110%)}
+svg{position:absolute;inset:0}
+header{position:absolute;top:62px;left:80px;display:flex;align-items:center;gap:18px;font-size:32px;font-weight:650;letter-spacing:-.8px}
+header img{width:70px;height:70px}
+article{position:absolute;top:196px;left:80px;width:600px}
+h1{margin:0;font-size:84px;letter-spacing:-3.6px;line-height:1.02;font-weight:740}
+article p{margin:30px 0 0;font-size:32px;font-weight:480;line-height:1.28;letter-spacing:-.5px;color:#eeeefa;text-wrap:balance}
+footer{position:absolute;bottom:54px;left:80px;font-size:28px;font-weight:560;letter-spacing:-.3px}
+.stage{position:absolute;left:720px;right:64px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;gap:22px}
+.card{background:#fff;color:#241936;border-radius:24px;padding:26px 32px 28px;box-shadow:0 22px 44px #29164140}
+.card b{display:block;font-size:20px;letter-spacing:.4px;color:#a82a5c;margin-bottom:10px}
+.card span{display:block;text-wrap:balance;font-size:33px;line-height:1.27;letter-spacing:-.6px;font-weight:560}
+.card.raw{background:#f1edf6}.card.raw b{color:#5d5270}
+mark{background:#b9d6ff;color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:2px 0}
+.ui{align-self:center;overflow:hidden;position:relative;background:#fff;filter:drop-shadow(0 20px 30px #29164150)}
+.ui img{position:absolute;display:block}
+</style>
+<section><svg width="1440" height="900" viewBox="0 0 1440 900">
+<defs><linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fffde3"/><stop offset="1" stop-color="#ffda87"/></linearGradient></defs>
+<circle cx="1212" cy="354" r="298" fill="url(#sun)"/>
+<path fill="#fa966a" d="M0 714 Q260 676 418 645 T804 550 Q983 460 1123 431 T1440 246V900H0Z"/>
+<path fill="#ec5a66" d="M0 687 C265 604 400 755 730 622 S1110 480 1440 427V900H0Z"/>
+<path fill="#b53767" d="M0 720 C266 663 503 782 759 684 S1205 480 1440 593 V900H0Z"/>
+<path fill="#57204a" d="M0 736 C322 671 509 784 832 715 S1244 663 1440 739V900H0Z"/>
+</svg><header><img src="../../../Resources/appicon_1024.png">Translate Like Me</header><article><h1></h1><p></p></article><div class="stage"></div><footer></footer></section>
+<script>
+const card=(label,text,cls='')=>`<div class="card ${cls}"><b>${label}</b><span>${text}</span></div>`
+// Real captures only: file, then the crop (x, y, w, h) in its pixels, the shown width and the corner radius.
+const ui=(file,x,y,w,h,show,r)=>{const k=show/w;return `<div class="ui" style="width:${show}px;height:${h*k}px;border-radius:${r}px"><img src="${file}" data-scale="${k}" style="left:${-x*k}px;top:${-y*k}px"></div>`}
+const S='../../../screenshots/'
+const scenes=[
+{name:'01-translate',title:'Translate<br>in your<br>own voice',body:'Describe how you write once. Every translation follows it.',foot:'Free and open source. No account.',
+ stage:card('YOU WRITE','<mark>¿Te va bien si lo dejamos para mañana? Hoy no llego.</mark>','raw')+card('PLAIN TRANSLATION','Is it okay with you if we leave it for tomorrow? I can’t make it today.')+card('YOUR STYLE: CASUAL, SHORT','Mind if we push it to tomorrow? Can’t make it today.')},
+{name:'02-rewrite',title:'Rewrite<br>rough notes',body:'Turn a quick draft into a finished message, in the style you pick.',foot:'Up to three styles, each with its own shortcut.',
+ stage:card('YOUR NOTES','train delayed, 10 min late, start without me','raw')+card('WORK','My train is delayed and I’ll be 10 minutes late. Please start without me.')+card('FRIENDS','Train’s delayed, running 10 min late. Start without me!')},
+{name:'03-dictation',title:'Offline<br>dictation',body:'Hold a shortcut, speak and release. Speech is recognized on your Mac.',foot:'Add names and terms to Vocabulary, and dictation spells them your way.',
+ stage:ui(S+'dictation-recording.png',40,40,560,160,560,30)+card('YOUR WORDS','I’ll meet you by the station entrance at six. Bring the blue folder.')},
+{name:'04-private',title:'Private<br>by design',body:'Translate, rewrite and dictate offline. Your text and voice stay on your Mac.',foot:'No account. No ads. No tracking.',
+ stage:ui('translation-pane.png',20,20,1160,790,640,20)},
+{name:'05-languages',title:'Your<br>languages,<br>your styles',body:'Write in either language. The app detects which way to translate.',foot:'Keep a personal style for your messages and a plain one for reading.',
+ stage:ui(S+'general.png',46,226,952,482,656,20)}]
+const q=s=>document.querySelector(s)
+async function draw(i){const s=scenes[i];q('h1').innerHTML=s.title;q('article p').textContent=s.body;q('footer').textContent=s.foot;q('.stage').innerHTML=s.stage
+await Promise.all([...document.images].map(x=>x.decode()));await document.fonts.ready
+document.querySelectorAll('.ui img').forEach(x=>x.style.width=x.naturalWidth*x.dataset.scale+'px')
+const bottom=e=>e.getBoundingClientRect().bottom
+return {name:s.name,content:Math.max(bottom(q('article')),bottom(q('.stage').lastElementChild)),foot:q('footer').getBoundingClientRect().top}}
+</script>

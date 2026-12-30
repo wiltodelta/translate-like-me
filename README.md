@@ -1,45 +1,25 @@
 # Translate Like Me
 
-**Dictate, improve, and translate. Still sound like you.**
+**Translate, rewrite, and dictate on your Mac. Still sound like you.**
 
-One small Mac app for getting from a thought to a message you can send.
-Speak or type, turn rough wording into clear text, and translate it when you
-need another language. Your writing style carries through rewriting and
-translation.
-
-It works where you write. Hold a key to dictate at the cursor, or select text
-and press a shortcut to improve or translate it in place. The app lives in the
-menu bar, ready when you need it.
-
-No ads. No tracking. No account required. Download the local models to work
-offline. Optional cloud engines in the direct download require their own sign-in.
-
-Requires a Mac with Apple silicon and macOS 15 or later.
-
-[![Download on the Mac App Store](docs/mac-app-store.svg)](https://apps.apple.com/app/apple-store/id6836458723?pt=129506087&ct=tlm_github&mt=8)
-
-In the Mac App Store version, use the Services menu to translate or rewrite
-selected text. For dictation, copy the result and paste it where you write.
-Install [Translate Like Me Bridge](https://github.com/wiltodelta/translate-like-me/releases/latest)
-to dictate at the cursor without switching apps.
-
-[Download for macOS](https://github.com/wiltodelta/translate-like-me/releases/latest)
-· [Website](https://wiltodelta.com/projects/translate-like-me/)
-· [User guide](docs/user-guide.md)
-· by [Victor Kuznetsov](https://wiltodelta.com/)
-
-[![Build](https://github.com/wiltodelta/translate-like-me/actions/workflows/build.yml/badge.svg)](https://github.com/wiltodelta/translate-like-me/actions/workflows/build.yml)
+A free, open-source menu bar app for getting from a thought to a message you can
+send. Describe your writing style once, and every translation follows it. Works
+offline with local models. No ads, no tracking, no account.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="screenshots/menu-dark.png">
-    <img src="screenshots/menu.png" alt="Translate Like Me menu with dictation, Rewrite and translation shortcuts and access to the last results" width="322" height="431">
-  </picture>
+  <img src="docs/app-store/screenshots/01-translate.png" alt="A Spanish message translated two ways: a plain translation, and one in a casual, short writing style" width="820">
 </p>
 
-## Get started
+- **Translate in place.** Select text, press a shortcut, and the translation
+  replaces it, in your style. The direction is detected automatically.
+- **Rewrite rough notes** into a finished message in the same language, with
+  separate styles for work and friends.
+- **Dictate at the cursor.** Hold a key, speak, and release. Speech is
+  recognized on your Mac.
+- **Choose the engine.** Use a local model offline, or Claude Code, Codex, Grok
+  Build, or Antigravity with the account you already have.
 
-Requires **macOS 15 or later** on a Mac with **Apple silicon**.
+## Install
 
 ```bash
 brew install --cask wiltodelta/tap/translate-like-me
@@ -49,7 +29,27 @@ Or [download the latest release](https://github.com/wiltodelta/translate-like-me
 unzip it, and move **Translate Like Me.app** to `/Applications`. Releases are
 signed and notarized. Updates arrive in the app and install when you choose.
 
-First launch recommends languages from macOS and enabled keyboards, then
+[![Download on the Mac App Store](docs/mac-app-store.svg)](https://apps.apple.com/app/apple-store/id6836458723?pt=129506087&ct=tlm_github&mt=8)
+
+Requires **macOS 15 or later** on a Mac with **Apple silicon**.
+
+| | Direct download | Mac App Store |
+| --- | --- | --- |
+| Translate and Rewrite in place | Shortcuts in any app | Services menu, or shortcuts with [Bridge](docs/user-guide.md#mac-app-store-version) |
+| Dictation | At the cursor | Copy and paste, or at the cursor with Bridge |
+| Engines | Local models and CLI engines | Local models |
+| Updates | In the app | App Store |
+
+[Website](https://wiltodelta.com/projects/translate-like-me/)
+· [User guide](docs/user-guide.md)
+· [Releases](https://github.com/wiltodelta/translate-like-me/releases)
+· by [Victor Kuznetsov](https://wiltodelta.com/)
+
+[![Build](https://github.com/wiltodelta/translate-like-me/actions/workflows/build.yml/badge.svg)](https://github.com/wiltodelta/translate-like-me/actions/workflows/build.yml)
+
+## First launch
+
+The app recommends languages from macOS and enabled keyboards, then
 prepares two local models for your Mac, or only translation if you turn
 dictation off. Download and verification must finish before continuing. Next,
 grant **Microphone** (or continue without dictation) and **Accessibility**
@@ -58,6 +58,13 @@ shortcuts, or offers shortcut setup when none is assigned. Downloads can be
 paused and resumed. Models and other options stay editable in Settings. A new
 profile also gets a neutral Improve Text preset. Cloud engines remain optional
 alternatives that need their official CLI installed and signed in.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="screenshots/menu-dark.png">
+    <img src="screenshots/menu.png" alt="Translate Like Me menu with dictation, Rewrite and translation shortcuts and access to the last results" width="322" height="431">
+  </picture>
+</p>
 
 ## Speak first, polish afterwards
 

@@ -1,42 +1,31 @@
-# Mac App Store screenshots and en-US copy
+# Mac App Store screenshots and copy
 
-Use [en-US.json](en-US.json) for the proposed subtitle and description.
-Test the screenshots with the existing subtitle first. Evaluate the new
-subtitle separately.
+Each `<locale>.json` here is the source of the App Store Connect subtitle,
+keywords, promotional text, description and What's New for that locale. Limits:
+30 characters for the subtitle, 100 bytes for keywords, 170 characters for the
+promotional text. Never repeat a word of the name or subtitle in the keywords.
+Locales without their own screenshots show the English ones.
 
-## Capture the four screenshots
+## Render the screenshots
 
-Use the signed direct release in a clean English macOS guest for the source
-windows. Check the version in General. Keep account sign-in on the host.
-Use sample settings and keep personal documents and notifications out of view.
-Capture the whole window, including its edges. If a scroll bar or a control
-gets cut off, resize the window and recapture it.
+`kit/design.html` holds the captions, examples and crops. `kit/render.py` writes
+the 2880 x 1800 PNGs to `screenshots/`:
 
-Use the shared evening layout at 2880 × 1800. Keep the app icon and name
-above the headline on the left, the window on the right and the supporting
-line at the bottom. Preserve the window's proportions and the actual UI.
-Review each PNG at full size and at storefront size.
+```sh
+uv run docs/app-store/kit/render.py
+```
 
-1. **Translate text where you type.** Show Translation with a downloaded
-   local model marked Ready. Explain how Bridge lets a language pair's
-   shortcut act on selected text.
-2. **One draft, two voices.** Show Rewrite with Work and Friends presets,
-   their styles and shortcuts. Explain how Bridge lets a preset replace
-   the selection directly.
-3. **Speak instead of typing.** Show Dictation enabled with a downloaded
-   speech model and Right Option selected. Say that dictation at the cursor
-   requires Bridge in the store version. Explain how to copy and paste
-   without it.
-4. **Your words, your tone.** Show the same language pair twice in setup,
-   once with a personal writing style and once with plain translation.
-   Check the release's privacy manifest, dependencies and first run before
-   using “No ads. No tracking. No account required.”
+Each frame leads with a result, in the words people search for. The cards are
+examples; every window or panel is a crop of a real capture from the
+repository's `screenshots/`, or `kit/translation-pane.png` from the store
+version. Crop out controls and help text the store version does not have.
+Show nothing that needs Bridge. Check the release's privacy manifest,
+dependencies and first run before using "No account. No ads. No tracking."
 
 ## Check what the store version can do
 
 Compare each screen with the candidate before submission. If the controls
-or help text differ, capture the matching store window. Keep the Bridge
-requirement visible wherever a screenshot shows direct shortcut insertion.
+or help text differ, capture the matching store window.
 
 - **Without Bridge**, select text in TextEdit and translate or rewrite it
   through Services. Also try copying text and pressing a pair or preset

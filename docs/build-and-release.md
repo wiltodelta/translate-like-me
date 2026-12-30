@@ -273,10 +273,11 @@ steps of the same release, including when only Direct or Bridge changed.
    that submission and restarts review on resubmission. Record any companion
    items first and include them again. Leave approved versions alone.
 4. Update the older editable `MAC_OS` version to the new tag's version number,
-   or create a version if none is pending. Write What's New for each
-   storefront locale from the changes since the last **store** version.
-   Exclude Sparkle and Bridge-only changes. Check the inherited screenshots,
-   [en-US listing and capture scenarios](app-store/capture.md),
+   or create a version if none is pending. Write What's New in every
+   `docs/app-store/<locale>.json` from the changes since the last **store**
+   version, then copy those files to App Store Connect. Exclude Sparkle and
+   Bridge-only changes. Check the inherited screenshots,
+   [listing copy and capture scenarios](app-store/capture.md),
    review instructions, privacy and export compliance, attach the processed
    build and preserve automatic release after approval.
 5. Add that version to the review submission and submit it. Read back the
