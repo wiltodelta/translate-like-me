@@ -109,11 +109,14 @@ pub struct CodexStream;
 
 impl CodexStream {
     pub fn failed(stdout: &str) -> bool {
-        CliStream::events(stdout).into_iter().any(|e| {
-            matches!(
-                e.get("type").and_then(Value::as_str),
-                Some("error" | "turn.failed")
-            )
+        // Codex reports a dropped connection as an error too, then retries: a completed turn
+        // supersedes the errors before it.
+        CliStream::events(stdout).iter().fold(false, |failed, e| {
+            match e.get("type").and_then(Value::as_str) {
+                Some("error" | "turn.failed") => true,
+                Some("turn.completed") => false,
+                _ => failed,
+            }
         })
     }
 

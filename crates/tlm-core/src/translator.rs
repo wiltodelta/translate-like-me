@@ -193,7 +193,10 @@ input \"The quarterly report is ready and has been sent to the finance departmen
         if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
             return Err(TranslatorError::Cancelled);
         }
-        if let Some(cached) = binary_cache().lock().unwrap().get(name).cloned() {
+        // A CLI can move while the app runs (a reinstall, an nvm upgrade), so recheck the path.
+        if let Some(cached) = binary_cache().lock().unwrap().get(name).cloned()
+            && Self::is_executable_file(Path::new(&cached))
+        {
             return Ok(cached);
         }
         let home = home_dir().to_string_lossy().into_owned();
@@ -430,5 +433,22 @@ impl FailureDetail {
 
     fn truncate_chars(text: &str, limit: usize) -> String {
         text.chars().take(limit).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cached_cli_path_that_disappeared_is_resolved_again() {
+        let name = "tlm-moved-cli";
+        for (path, expected) in [("/usr/bin/true", true), ("/nonexistent/tlm-moved-cli", false)] {
+            binary_cache()
+                .lock()
+                .unwrap()
+                .insert(name.to_string(), path.to_string());
+            assert_eq!(Translator::resolve_binary(name).is_ok(), expected, "{path}");
+        }
     }
 }

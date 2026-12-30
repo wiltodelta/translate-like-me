@@ -148,30 +148,24 @@ impl<'a, A: PasteAccess> PasteDelivery<'a, A> {
         let paste_mark = paste.change_count();
         let mut waited = Duration::ZERO;
         let mut read_at: Option<Duration> = None;
-        let result = loop {
-            if read_at.is_none() && waited >= Self::READ_DEADLINE {
-                break Ok(false);
-            }
+        // Cmd-V is already posted: a cancel must not put the old clipboard back for the app to paste.
+        while waited
+            < read_at.map_or(Self::READ_DEADLINE, |at| {
+                (at + Self::HOLD_AFTER_READ).max(Self::MINIMUM_HOLD)
+            })
+        {
             (self.pause)(Self::STEP);
             waited += Self::STEP;
-            if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
-                break Err(CancelledError);
-            }
             if read_at.is_none() && paste.was_read() {
                 read_at = Some(waited);
             }
-            if let Some(at) = read_at
-                && waited >= (at + Self::HOLD_AFTER_READ).max(Self::MINIMUM_HOLD)
-            {
-                break Ok(true);
-            }
-        };
-        self.access.restore(original, paste_mark);
-        if let Ok(was_read) = result {
-            let latency = read_at.map_or(-1i64, |d| d.as_millis() as i64);
-            log.notice(&format!("Paste to pid {pid} read {was_read} after {latency} ms"));
         }
-        result
+        let was_read = read_at.is_some();
+        self.access.restore(original, paste_mark);
+        let latency = read_at.map_or(-1i64, |d| d.as_millis() as i64);
+        log.notice(&format!("Paste to pid {pid} read {was_read} after {latency} ms"));
+        check_cancel(cancel)?;
+        Ok(was_read)
     }
 }
 

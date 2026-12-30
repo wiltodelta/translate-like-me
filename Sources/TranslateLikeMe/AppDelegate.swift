@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
         ) { _ in
-            MainActor.assumeIsolated { DictationController.shared.cancel() }
+            MainActor.assumeIsolated { DictationController.shared.systemWillSleep() }
         }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
@@ -206,7 +206,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         settingsTabs?.select(pane)
         settingsWindow.map(show)
-        if let tabs = settingsTabs {
+        // A caller that picks the pane is fixing a problem or finishing setup: no time to ask.
+        if pane == nil, let tabs = settingsTabs {
             ReviewPrompt.requestIfEligible(in: tabs)
         }
     }

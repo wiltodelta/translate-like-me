@@ -54,9 +54,23 @@ final class DictationRecoveryTests: XCTestCase {
         controller.restore()
         await controller.operation?.value
         XCTAssertEqual(controller.phase, .failed)
+        controller.systemWillSleep()
+        XCTAssertEqual(controller.phase, .failed, "Sleep must not report a missing model ready")
         controller.shortcutPressed()
         XCTAssertEqual(recorder.starts, 0)
         XCTAssertEqual(controller.phase, .failed)
+    }
+
+    func testSleepStopsAHoldInProgress() async {
+        let recorder = ControlledDictationRecorder()
+        let controller = makeController(engine: ControlledDictationEngine(), recorder: recorder)
+        controller.restore()
+        await controller.operation?.value
+        controller.shortcutPressed()
+        XCTAssertTrue(controller.isActive)
+        controller.systemWillSleep()
+        XCTAssertFalse(controller.isActive)
+        XCTAssertFalse(recorder.hasAudio)
     }
 
     private func makeController(engine: ControlledDictationEngine,

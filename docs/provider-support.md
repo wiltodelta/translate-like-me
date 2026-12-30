@@ -142,9 +142,9 @@ On a CLI upgrade or parser change:
 1. Read that installed CLI's `--version` and `--help`; check the adapter's required
    flags. Keep captured protocol examples synthetic and credential-free. The
    version headers in parser tests identify the existing wire-format evidence.
-2. Run `CLIAdapterTests`, `CLIStreamTests`, `HarnessModelsTests`,
-   `HarnessDefaultsTests`, `SettingsStorePickTests`, `EngineHealthTests` and
-   `AntigravityTests`. Adapter tests pass Settings selections through real
+2. Run `cargo test -p tlm-core --test cli_and_streams_tests --test
+   harness_and_settings_tests`, then `swift test --filter` with
+   `HarnessModelsTests`, `SettingsStorePickTests` and `EngineHealthTests`. Adapter tests pass Settings selections through real
    subprocesses and inspect arguments, stdin, environment and returned errors.
 3. Check missing or changed catalog fields, unknown models, explicit unsupported
    effort, refreshed defaults and preserved preferences. Do not infer a new

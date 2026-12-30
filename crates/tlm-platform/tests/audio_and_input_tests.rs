@@ -1,13 +1,15 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use tlm_platform::{
     AudioInputRoute, AudioInputTransport, DictationInputBoost, DictationInputBoosting,
     DictationInputVolumeControl, DictationMuting, DictationOutputControl, DictationOutputMute,
-    EXTERNAL_MIC_DATA_SOURCE, MemoryPreferences, NSEVENT_FLAG_COMMAND, NSEVENT_FLAG_CONTROL,
-    NSEVENT_FLAG_FUNCTION, NSEVENT_FLAG_OPTION, NSEVENT_FLAG_SHIFT, NSEVENT_TYPE_SCROLL_WHEEL, OptionAction,
-    OptionKeyGesture, PcmStreamFormat, PreferencesStore, load_and_resample_16k, query_focused_ax,
-    resolve_input_route_with,
+    EXTERNAL_MIC_DATA_SOURCE, HotKeyEvent, HotKeyRegistrationSpec, HotKeyTargetKind, MemoryPreferences,
+    NSEVENT_FLAG_COMMAND, NSEVENT_FLAG_CONTROL, NSEVENT_FLAG_FUNCTION, NSEVENT_FLAG_OPTION,
+    NSEVENT_FLAG_SHIFT, NSEVENT_TYPE_SCROLL_WHEEL, OptionAction, OptionKeyGesture, PcmStreamFormat,
+    PreferencesStore, copy_has_settled, forward_bridge_option_action, interrupted_copy_mark,
+    load_and_resample_16k, query_focused_ax, reload_hotkeys, resolve_input_route_with, set_hotkey_dispatcher,
 };
 
 struct FakeOutputControl {
@@ -428,4 +430,58 @@ fn dictation_input_boost_raises_quiet_builtin_respects_user_changes_and_recovers
     relaunched.recover_interrupted();
     assert!((state_c.lock().unwrap().volume - 0.275).abs() < 1e-5);
     assert!(store_crash.get_string(DictationInputBoost::KEY).is_none());
+}
+
+#[test]
+fn reload_releases_a_dictation_hold_whose_bridge_monitor_is_gone() {
+    let actions = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&actions);
+    set_hotkey_dispatcher(Box::new(move |event| {
+        if let HotKeyEvent::Dictation(action) = event {
+            seen.lock().unwrap().push(action);
+        }
+    }));
+    let bridge_hold = [HotKeyRegistrationSpec {
+        key_code: 61,
+        modifiers: 2048,
+        is_option_only: true,
+        event: HotKeyTargetKind::Dictation {
+            use_bridge_option: true,
+        },
+    }];
+
+    reload_hotkeys(&bridge_hold);
+    forward_bridge_option_action(OptionAction::Press);
+    reload_hotkeys(&[]);
+    assert_eq!(
+        *actions.lock().unwrap(),
+        [OptionAction::Press, OptionAction::Release]
+    );
+
+    actions.lock().unwrap().clear();
+    reload_hotkeys(&bridge_hold);
+    forward_bridge_option_action(OptionAction::Press);
+    forward_bridge_option_action(OptionAction::Release);
+    reload_hotkeys(&[]);
+    assert_eq!(
+        *actions.lock().unwrap(),
+        [OptionAction::Press, OptionAction::Release],
+        "A finished hold is not released twice"
+    );
+}
+
+#[test]
+fn interrupted_copy_is_undone_unless_the_change_may_be_the_users() {
+    assert_eq!(interrupted_copy_mark("pointer", 8, 8), Some(8));
+    assert_eq!(interrupted_copy_mark("application", 8, 8), Some(8));
+    assert_eq!(interrupted_copy_mark("keyboard", 8, 8), None);
+    assert_eq!(interrupted_copy_mark("pointer", 8, 9), None);
+}
+
+#[test]
+fn blank_copy_waits_for_the_app_to_finish_writing() {
+    assert!(copy_has_settled(Some("text"), Duration::ZERO));
+    assert!(!copy_has_settled(None, Duration::from_millis(40)));
+    assert!(!copy_has_settled(Some(" "), Duration::from_millis(40)));
+    assert!(copy_has_settled(None, Duration::from_millis(100)));
 }

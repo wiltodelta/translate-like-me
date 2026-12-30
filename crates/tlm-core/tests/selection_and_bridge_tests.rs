@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -7,9 +7,9 @@ use tlm_core::dictation::{
     DictationPhase, DictationReleaseAction, DictationSession, DictationVocabulary,
 };
 use tlm_core::selection::{
-    BridgeClientController, BridgeHostCoordinator, BridgeHostDependencies, BridgePushEvent,
-    BridgeSelectionSession, CancelledError, CopiedSelection, PasteAccess, PasteDelivery, ReceiptProbe,
-    RunningBridgeServer, SelectionAccess, SelectionOutcome, SelectionTarget, SelectionWorkflow,
+    BridgeClientController, BridgeHostCoordinator, BridgeHostDependencies, BridgePushEvent, BridgeRequest,
+    BridgeResponse, BridgeSelectionSession, CancelledError, CopiedSelection, PasteAccess, PasteDelivery,
+    ReceiptProbe, RunningBridgeServer, SelectionAccess, SelectionOutcome, SelectionTarget, SelectionWorkflow,
 };
 use tlm_platform::{DictationMuting, OptionAction, PeerSecurityPolicy, RawFocusedAxQuery};
 
@@ -197,6 +197,28 @@ fn session_selection_workflow_and_paste_delivery_invariants() {
     );
     assert_eq!(slow.st.lock().unwrap().elapsed, Duration::from_millis(3_250));
     assert_eq!(slow.st.lock().unwrap().clipboard, "original clipboard");
+
+    // Cancelled after Cmd-V but before the app reads: the text stays until it has been read.
+    let late = FakeAccess::new(Some(Duration::from_millis(900)));
+    let cancel = AtomicBool::new(false);
+    let pd = PasteDelivery::with_pause(&late, |d| {
+        cancel.store(true, Ordering::Release);
+        let st = late.st.lock().unwrap();
+        assert!(st.elapsed >= Duration::from_millis(1_200) || st.clipboard == "text");
+        drop(st);
+        late.advance(d);
+    });
+    assert_eq!(
+        pd.insert_dictation(
+            "text",
+            &DictationVocabulary::empty(),
+            &["en".into()],
+            Some(&cancel)
+        ),
+        Err(CancelledError)
+    );
+    assert_eq!(late.st.lock().unwrap().elapsed, Duration::from_millis(1_200));
+    assert_eq!(late.st.lock().unwrap().clipboard, "original clipboard");
 }
 
 #[test]
@@ -215,11 +237,14 @@ fn live_unix_bridge_server_and_client_end_to_end() {
 
     let aborted_sessions = Arc::new(AtomicUsize::new(0));
     let aborted_cl = Arc::clone(&aborted_sessions);
+    let start_delay_ms = Arc::new(AtomicU64::new(0));
+    let start_delay_cl = Arc::clone(&start_delay_ms);
 
     let deps = BridgeHostDependencies {
         version: Box::new(|| "3.8.0".into()),
         is_trusted: Box::new(move || trusted_cl.load(Ordering::Acquire)),
         start_selection: Box::new(move || {
+            std::thread::sleep(Duration::from_millis(start_delay_cl.load(Ordering::Acquire)));
             Some(Box::new(FakeBridgeSession {
                 text: "Rough notes".into(),
                 aborted: Arc::clone(&aborted_cl),
@@ -276,6 +301,13 @@ fn live_unix_bridge_server_and_client_end_to_end() {
     assert_eq!(sel_out, SelectionOutcome::Pasted);
     assert_eq!(aborted_sessions.load(Ordering::Acquire), 0);
 
+    // A long selection must not disconnect Bridge, whichever side sends it.
+    let long_out = client
+        .run_selection(None, |_| {}, |_| Ok::<_, ()>("ы".repeat(400_000)), || ())
+        .unwrap();
+    assert_eq!(long_out, SelectionOutcome::Pasted);
+    assert!(client.is_connected());
+
     let cancel_flag = AtomicBool::new(true);
     let cancelled_out = client.run_selection(
         Some(&cancel_flag),
@@ -285,6 +317,16 @@ fn live_unix_bridge_server_and_client_end_to_end() {
     );
     assert_eq!(cancelled_out, Err("cancelled"));
     assert_eq!(aborted_sessions.load(Ordering::Acquire), 1);
+
+    // Nobody waits for a selection that starts after the client's timeout, so it is closed.
+    start_delay_ms.store(200, Ordering::Release);
+    assert!(
+        client
+            .call(&BridgeRequest::BeginSelection, Duration::from_millis(50))
+            .is_none()
+    );
+    wait_until(|| aborted_sessions.load(Ordering::Acquire) == 2);
+    start_delay_ms.store(0, Ordering::Release);
 
     let dict_ok = client
         .deliver_dictation(
@@ -313,6 +355,21 @@ fn live_unix_bridge_server_and_client_end_to_end() {
     wait_until(|| muted_state.load(Ordering::Acquire));
     client.stop();
     wait_until(|| !muted_state.load(Ordering::Acquire));
+
+    // Requests still running when their client leaves must not keep a session or the mute.
+    let gone = uuid::Uuid::new_v4();
+    server.coordinator.client_connected(gone);
+    server.coordinator.client_disconnected(gone);
+    let late = server.coordinator.handle(gone, BridgeRequest::BeginSelection);
+    assert!(matches!(
+        late,
+        BridgeResponse::SelectionStarted { text: None, .. }
+    ));
+    assert_eq!(aborted_sessions.load(Ordering::Acquire), 3);
+    server
+        .coordinator
+        .handle(gone, BridgeRequest::SetOutputMuted { muted: true });
+    assert!(!muted_state.load(Ordering::Acquire));
 
     server.stop();
     let _ = std::fs::remove_dir_all(&dir);

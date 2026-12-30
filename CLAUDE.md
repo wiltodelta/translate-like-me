@@ -85,10 +85,11 @@ preparation, preview, approval and live verification.
   not JSON arrays, and tear down cancelled selection sessions via synchronous
   abort entry points (`tlm_selection_abort`, `tlm_bridge_client_abort_selection`)
   rather than `FFIBridge` async helpers that re-check task cancellation.
-- Guard `dispatch_sync(dispatch_get_main_queue(), ...)` in `tlm-platform` C shims
-  with `![NSThread isMainThread] && NSApp && [NSApp isRunning]` (HIToolbox TIS
-  aborts off-main in GUI apps, while unconditional `dispatch_sync` deadlocks
-  headless `cargo test`), and pass `ffiReleaseObjectTrampoline` (`TlmReleaseCtxFn`)
+- Reach the main thread synchronously in `tlm-platform` C shims only through
+  `tlm_run_on_main_if_app_running` (HIToolbox TIS aborts off-main in GUI apps,
+  while unconditional `dispatch_sync` deadlocks headless `cargo test`); tear
+  monitors down with `dispatch_async`, since quitting joins worker threads on
+  the main thread. Pass `ffiReleaseObjectTrampoline` (`TlmReleaseCtxFn`)
   for Swift callback boxes retained by Rust handles so they drop only after every
   worker thread exits.
 - Spawn Rust background threads through `tlm_platform::spawn_thread` and child
@@ -127,7 +128,9 @@ preparation, preview, approval and live verification.
   MLX looks for `mlx.metallib` only beside the executable, not in
   `Contents/Resources`: call `MLXKernels.use()` before any MLX model loads.
   After an Xcode update, `build.sh` and `swift test` fail with "missing Metal
-  Toolchain" until `xcodebuild -downloadComponent MetalToolchain` runs.
+  Toolchain" until `xcodebuild -downloadComponent MetalToolchain` runs. When
+  `swift test` instead cannot spawn `metal` under an old `MetalToolchain-*` mount,
+  delete `.build/out`: it caches the toolchain's mount path.
 - In subprocess tests, use explicit `@Sendable` task closures, a precomputed deadline and the concrete test type: the dynamic `Self`
   form failed Swift 6.3.3's region-based isolation checker.
 - Give a closure property of a `@MainActor` type a `@MainActor` function type:

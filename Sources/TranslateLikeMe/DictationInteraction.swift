@@ -50,3 +50,10 @@ struct DictationInteraction {
         return reply.delivered == true
     }
 }
+
+extension DictationController {
+    // Only work in progress stops: cancelling a failed preparation would report it ready.
+    func systemWillSleep() {
+        if isActive || phase == .preparing { cancel() }
+    }
+}

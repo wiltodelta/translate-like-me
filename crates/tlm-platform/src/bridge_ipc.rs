@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::cstr_util::to_cstring;
 use crate::log::Logger;
 
-pub(crate) const MAX_FRAME_BYTES: usize = 262_144;
+pub(crate) const MAX_FRAME_BYTES: usize = 8 * 1024 * 1024;
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" {
@@ -134,7 +134,11 @@ pub(crate) fn read_framed_lines(
                 if buffer.len() > MAX_FRAME_BYTES {
                     break;
                 }
-                while let Some(pos) = buffer.iter().position(|&b| b == b'\n') {
+                // Only the new bytes can hold a newline; rescanning a large frame is quadratic.
+                let mut scan_from = buffer.len() - n;
+                while let Some(offset) = buffer[scan_from..].iter().position(|&b| b == b'\n') {
+                    let pos = scan_from + offset;
+                    scan_from = 0;
                     let line_bytes: Vec<u8> = buffer.drain(..=pos).collect();
                     let line = String::from_utf8_lossy(&line_bytes[..line_bytes.len() - 1])
                         .trim()
@@ -189,6 +193,7 @@ impl UnixBridgeServer {
         socket_path: PathBuf,
         policy: PeerSecurityPolicy,
         on_client_count: Arc<dyn Fn(usize) + Send + Sync>,
+        on_client_connected: Arc<dyn Fn(Uuid) + Send + Sync>,
         on_client_disconnected: Arc<dyn Fn(Uuid) + Send + Sync>,
         on_request_line: Arc<dyn Fn(Uuid, String) -> Option<String> + Send + Sync>,
     ) -> Result<Self, String> {
@@ -237,6 +242,7 @@ impl UnixBridgeServer {
                             map.insert(client_id, writer);
                             map.len()
                         };
+                        on_client_connected(client_id);
                         count_cb(count);
                         let reader_handle = spawn_server_client_reader(
                             client_id,

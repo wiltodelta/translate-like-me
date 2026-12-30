@@ -191,7 +191,9 @@ final class OnboardingFlowTests: XCTestCase {
         await flow.operation?.value
         XCTAssertNotNil(flow.error)
         XCTAssertEqual(flow.step, .permissions)
+        XCTAssertTrue(fixture.dictationEnabled)
         flow.skipDictation()
+        XCTAssertFalse(fixture.dictationEnabled, "Going on without dictation leaves it off")
         await flow.operation?.value
         XCTAssertNil(flow.error)
         XCTAssertEqual(flow.step, .usage)
@@ -211,6 +213,9 @@ final class OnboardingFlowTests: XCTestCase {
         XCTAssertEqual(flow.step, .usage)
         flow.configurationChanged()
         XCTAssertEqual(flow.step, .preparation)
+        XCTAssertTrue(fixture.dictationEnabled)
+        flow.setDictation(false)
+        XCTAssertFalse(fixture.dictationEnabled)
         XCTAssertFalse(flow.modelsReady)
         XCTAssertFalse(flow.finish())
         XCTAssertEqual(fixture.completed, 0)
@@ -221,6 +226,7 @@ final class OnboardingFlowTests: XCTestCase {
 private final class Fixture {
     var calls: [String] = []
     var completed = 0
+    var dictationEnabled = false
     var cancelledDownloads = 0
     var openedMicrophone = 0
     var openedAccessibility = 0
@@ -255,7 +261,8 @@ private final class Fixture {
               openAccessibilitySettings: { self.openedAccessibility += 1 },
               activateDictation: {
                   self.calls.append("activate")
+                  self.dictationEnabled = true
                   if self.failActivation { throw OnboardingFailure(message: "Synthetic failure") }
-              }, complete: { self.completed += 1 })
+              }, deactivateDictation: { self.dictationEnabled = false }, complete: { self.completed += 1 })
     }
 }

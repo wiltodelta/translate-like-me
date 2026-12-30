@@ -38,7 +38,20 @@ pub struct GlobalHotKeyEngine {
     bindings: HashMap<u32, RegisteredBinding>,
     option_monitor: OptionHoldMonitor,
     bridge_option_active: bool,
+    /// A dictation press was dispatched and neither its release nor its cancellation has been yet.
+    dictation_held: bool,
     dispatcher: Option<Box<dyn Fn(HotKeyEvent) + Send + Sync>>,
+}
+
+impl GlobalHotKeyEngine {
+    fn dispatch(&mut self, event: HotKeyEvent) {
+        if let HotKeyEvent::Dictation(action) = &event {
+            self.dictation_held = *action == OptionAction::Press;
+        }
+        if let Some(ref cb) = self.dispatcher {
+            cb(event);
+        }
+    }
 }
 
 static GLOBAL_HOTKEYS: OnceLock<Mutex<GlobalHotKeyEngine>> = OnceLock::new();
@@ -56,6 +69,7 @@ fn global_engine() -> &'static Mutex<GlobalHotKeyEngine> {
             bindings: HashMap::new(),
             option_monitor: OptionHoldMonitor::new(),
             bridge_option_active: false,
+            dictation_held: false,
             dispatcher: None,
         })
     })
@@ -65,7 +79,7 @@ fn global_engine() -> &'static Mutex<GlobalHotKeyEngine> {
 extern "C" fn carbon_hotkey_trampoline(_ctx: usize, hotkey_id: u32, is_release: bool) {
     let mut events_to_fire = Vec::new();
     {
-        let eng = global_engine().lock().unwrap();
+        let mut eng = global_engine().lock().unwrap();
         if !is_release {
             if eng.option_monitor.cancel_current_hold() == Some(OptionAction::Cancel) {
                 Logger::new("hotkey").notice("Dictation hold cancelled by another registered shortcut");
@@ -79,10 +93,8 @@ extern "C" fn carbon_hotkey_trampoline(_ctx: usize, hotkey_id: u32, is_release: 
         {
             events_to_fire.push(rel.clone());
         }
-        if let Some(ref cb) = eng.dispatcher {
-            for ev in events_to_fire {
-                cb(ev);
-            }
+        for ev in events_to_fire {
+            eng.dispatch(ev);
         }
     }
 }
@@ -150,10 +162,10 @@ pub fn reload_hotkeys(specs: &[HotKeyRegistrationSpec]) -> Option<Option<i32>> {
                                     ));
                                 })),
                                 Box::new(|act| {
-                                    let eng = global_engine().lock().unwrap();
-                                    if let Some(ref cb) = eng.dispatcher {
-                                        cb(HotKeyEvent::Dictation(act));
-                                    }
+                                    global_engine()
+                                        .lock()
+                                        .unwrap()
+                                        .dispatch(HotKeyEvent::Dictation(act));
                                 }),
                             );
                             Logger::new("hotkey").notice(&format!(
@@ -199,9 +211,12 @@ pub fn reload_hotkeys(specs: &[HotKeyRegistrationSpec]) -> Option<Option<i32>> {
         }
         if cancelled_hold {
             Logger::new("hotkey").notice("Dictation hold cancelled by shortcut reload");
-            if let Some(ref cb) = eng.dispatcher {
-                cb(HotKeyEvent::Dictation(OptionAction::Cancel));
-            }
+            eng.dispatch(HotKeyEvent::Dictation(OptionAction::Cancel));
+        } else if eng.dictation_held {
+            // The Bridge monitor or Carbon binding that would report this release is gone
+            // (Bridge quit or connected mid-hold): finish the hold and keep its speech.
+            Logger::new("hotkey").notice("Dictation hold released by shortcut reload");
+            eng.dispatch(HotKeyEvent::Dictation(OptionAction::Release));
         }
     }
     bridge_update
@@ -248,11 +263,8 @@ pub fn set_hotkeys_paused(paused: bool) {
 }
 
 pub fn forward_bridge_option_action(action: OptionAction) {
-    let eng = global_engine().lock().unwrap();
-    if eng.bridge_option_active
-        && !eng.paused
-        && let Some(ref cb) = eng.dispatcher
-    {
-        cb(HotKeyEvent::Dictation(action));
+    let mut eng = global_engine().lock().unwrap();
+    if eng.bridge_option_active && !eng.paused {
+        eng.dispatch(HotKeyEvent::Dictation(action));
     }
 }

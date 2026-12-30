@@ -26,6 +26,48 @@ const LOWERCASE_LATIN_I_LANGUAGES: [&str; 14] = [
 
 const NAME_AWARE_LANGUAGES: [&str; 6] = ["en", "fr", "es", "it", "pt", "de"];
 
+// NLTagger tags these as plain nouns or adjectives. Words that are also ordinary English
+// ("may", "march", "polish") are left out.
+const ENGLISH_CAPITALIZED_WORDS: [&str; 37] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+    "January",
+    "February",
+    "April",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+    "English",
+    "Russian",
+    "German",
+    "French",
+    "Spanish",
+    "Italian",
+    "Portuguese",
+    "Chinese",
+    "Japanese",
+    "Korean",
+    "Ukrainian",
+    "Turkish",
+    "Arabic",
+    "Dutch",
+    "Hindi",
+    "Greek",
+    "Hebrew",
+    "American",
+    "British",
+    "European",
+];
+
 const GERMAN_LOWERCASE_CLASSES: [&str; 10] = [
     "Verb",
     "Adverb",
@@ -400,6 +442,9 @@ impl DictationInsertion {
                 return true;
             };
             return !GERMAN_LOWERCASE_CLASSES.contains(&tag.as_str());
+        }
+        if lang == "en" && ENGLISH_CAPITALIZED_WORDS.contains(&token) {
+            return true;
         }
         matches!(
             lexical_tag(text, lang).as_deref(),

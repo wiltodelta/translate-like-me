@@ -141,11 +141,16 @@ impl<R: Send + 'static> UnixBridgeClient<R> {
         }
     }
 
-    pub fn resolve_pending(&self, req_id: u64, response: R) {
-        if let Some(slot) = self.pending.lock().unwrap().remove(&req_id) {
-            *slot.0.lock().unwrap() = Some(Some(response));
-            slot.1.notify_all();
-        }
+    /// Hands the response to its caller, or back when that caller has stopped waiting.
+    pub fn resolve_pending(&self, req_id: u64, response: R) -> Option<R> {
+        let mut pending = self.pending.lock().unwrap();
+        let Some(slot) = pending.remove(&req_id) else {
+            return Some(response);
+        };
+        // Filled before `pending` is released, so a caller timing out now still finds it.
+        *slot.0.lock().unwrap() = Some(Some(response));
+        slot.1.notify_all();
+        None
     }
 
     fn fail_all_pending(&self) {
@@ -183,21 +188,7 @@ impl<R: Send + 'static> UnixBridgeClient<R> {
         }
         let slot = Arc::new((Mutex::new(None), Condvar::new()));
         self.pending.lock().unwrap().insert(req_id, Arc::clone(&slot));
-        let sent = {
-            let mut w_guard = self.writer.lock().unwrap();
-            if let Some(ref mut w) = *w_guard {
-                if write_line_all(w, wire_json) {
-                    true
-                } else {
-                    let _ = w.shutdown(std::net::Shutdown::Both);
-                    *w_guard = None;
-                    false
-                }
-            } else {
-                false
-            }
-        };
-        if !sent {
+        if !self.send_line(wire_json) {
             self.pending.lock().unwrap().remove(&req_id);
             return None;
         }
@@ -218,8 +209,24 @@ impl<R: Send + 'static> UnixBridgeClient<R> {
             let (next_guard, _) = slot.1.wait_timeout(guard, wait_slice).unwrap();
             guard = next_guard;
         }
+        // `resolve_pending` locks the slot while holding `pending`; the reverse order deadlocks.
+        drop(guard);
         self.pending.lock().unwrap().remove(&req_id);
-        guard.take().flatten()
+        slot.0.lock().unwrap().take().flatten()
+    }
+
+    /// Sends a frame without waiting for its response, so the reader thread may call it.
+    pub fn send_line(&self, wire_json: &str) -> bool {
+        let mut w_guard = self.writer.lock().unwrap();
+        let Some(ref mut w) = *w_guard else {
+            return false;
+        };
+        if write_line_all(w, wire_json) {
+            return true;
+        }
+        let _ = w.shutdown(std::net::Shutdown::Both);
+        *w_guard = None;
+        false
     }
 
     pub fn stop(&self) {

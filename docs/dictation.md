@@ -65,7 +65,7 @@ so `ModelSnapshot` fetches again on a transient `URLError`, after a network path
 returns and a 1-16 second backoff, and fails only after five attempts in a row
 add no bytes on disk. `ModelSnapshot` checks
 all required Core ML components and validates every existing snapshot file
-against metadata for the pinned revision: SHA-256 for LFS weights and Git blob
+(except Finder's `.DS_Store`) against metadata for the pinned revision: SHA-256 for LFS weights and Git blob
 SHA-1 for ordinary files. The SDK itself accepts partial snapshots and skips
 content checks on some cache paths. Before resuming a download, the app removes
 corrupt files while retaining valid partial transfers. It validates completeness
@@ -185,7 +185,7 @@ installation, lifecycle, native UI and build checks.
 `DictationRecorder` queues capture immediately and publishes metering through a
 locked request. `DictationCaptureWorker` owns every input-unit operation on a serial
 user-initiated queue, including configuration callbacks and teardown. Its
-`DictationInputGraph` adapter (`HALDictationInputGraph`) owns an input-only AUHAL
+`InputAudioGraph` adapter (`AuhalInputGraph`) owns an input-only AUHAL
 (`kAudioUnitSubType_HALOutput`); synthetic graphs
 exercise the same worker lifecycle without opening real audio devices. No indicator
 is shown before the first audio; the press reads no AX target. After the
@@ -204,7 +204,7 @@ accessing `AVAudioEngine.inputNode` constructed a `CADefaultDeviceAggregate` on 
 system default input and output before `kAudioOutputUnitProperty_CurrentDevice`
 could bind a local microphone, switching connected AirPods into 24 kHz HFP/SCO
 mode, looping on output profile changes, and latching 24 kHz or 44.1 kHz aggregate
-formats onto the 48 kHz built-in microphone. `HALDictationInputGraph` disables
+formats onto the 48 kHz built-in microphone. `AuhalInputGraph` disables
 output bus 0 and enables input bus 1 before binding `kAudioOutputUnitProperty_CurrentDevice`
 to every resolved `AudioDeviceID`, isolating dictation input from the system output.
 VoiceProcessingIO initialization took about 1.2 s per press, so speech that began
@@ -223,8 +223,8 @@ change, a microphone choice, or a different resolved input hardware or stream fo
 rebuilds it. Every resolved input (explicit choice, automatic Bluetooth bypass, or
 non-Bluetooth system default) is bound with `kAudioOutputUnitProperty_CurrentDevice`
 after output bus 0 is disabled, so Core Audio never reroutes a prepared local unit
-onto a newly connected Bluetooth headset. `DictationInputRoute` validates a live
-input and compares hardware identity (`DictationInputRoute.hardware`: numeric ID, UID, transport,
+onto a newly connected Bluetooth headset. `AudioInputRoute` validates a live
+input and compares hardware identity (`AudioInputRoute::hardware_identity`: numeric ID, UID, transport,
 native rate, channel count and data source), leaving active or idle local capture
 uninterrupted when Bluetooth headphones connect or disconnect. The worker observes
 device/default changes separately from unit notifications, re-prepares a returning
@@ -331,7 +331,8 @@ as the pasteboard's string, marked transient, then posts Paste to the destinatio
 process. A paste must read the clipboard, so the first request for the promised
 string is the delivery proof, even in renderers that expose no AX text. The
 original clipboard is restored 300 ms after that read and never before 700 ms; a
-newer user copy is never replaced. Without a read within 3 s the result shows with
+newer user copy is never replaced. A cancel after Paste keeps that wait, or the app
+could paste the old clipboard. Without a read within 3 s the result shows with
 Copy, and no second paste is posted. The Paste key code follows the user's
 ASCII-capable keyboard layout (`KeyboardLayout`, shared with translation's Copy
 and Paste), so Dvorak still sends Cmd+V. The most recent result
@@ -760,7 +761,7 @@ saw the system-wide query name Slack and its focused `AXTextArea` report a
 140-character selected range, so the unanswered state was transient and was not
 reproduced. A probe without a window server connection got
 `kAXErrorCannotComplete` for every frontmost app and is not a witness for this.
-`SelectionTarget.focusedPID` now falls back to the frontmost app only when AX
+`focused_pid` now falls back to the frontmost app only when AX
 fails to answer, and logs the AX error code; an AX answer naming another process
 still blocks the copy. Element, range, text and activity guards are unchanged,
 so insertion still needs AX evidence. A unit test pins the order and caught the

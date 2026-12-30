@@ -67,7 +67,7 @@ recognition runs locally on your Mac and works offline after setup.
 
 Dictate a quick reply as it is, or get a longer thought down without worrying
 about wording. Add custom names, technical terms, or `spoken -> written`
-replacements in **Vocabulary** so both speech models spell them your way. When a
+replacements in **Vocabulary** so every speech model spells them your way. When a
 draft needs editing, select the transcript and use **Rewrite**.
 
 <p align="center">

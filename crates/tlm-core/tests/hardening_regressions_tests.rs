@@ -340,6 +340,7 @@ fn bridge_broadcast_on_dead_client_and_stop_are_reentrancy_and_join_safe() {
         PeerSecurityPolicy::SameUserOnly,
         Arc::new(|_| {}),
         Arc::new(|_| {}),
+        Arc::new(|_| {}),
         Arc::new(|_, _| None),
     )
     .unwrap();
@@ -353,6 +354,7 @@ fn bridge_client_call_cancellable_wakes_immediately_on_cancel() {
     let srv = UnixBridgeServer::start(
         sock.clone(),
         PeerSecurityPolicy::SameUserOnly,
+        Arc::new(|_| {}),
         Arc::new(|_| {}),
         Arc::new(|_| {}),
         // Never reply to simulate a stalled server call.

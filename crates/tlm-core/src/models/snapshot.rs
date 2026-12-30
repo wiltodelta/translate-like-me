@@ -266,6 +266,8 @@ fn collect_relative_files(base: &Path, current: &Path, out: &mut Vec<String>) {
         if ft.is_dir() {
             collect_relative_files(base, &path, out);
         } else if ft.is_file()
+            // Finder leaves this in any folder it opens; it says nothing about the model.
+            && entry.file_name() != ".DS_Store"
             && let Ok(rel) = path.strip_prefix(base)
         {
             out.push(rel.to_string_lossy().replace('\\', "/"));

@@ -35,6 +35,8 @@ Read before editing this domain.
   The standard app-menu Settings command and ⌘, call
   `AppDelegate.showSettings`, replacing the dummy SwiftUI Settings command.
   Reopening brings Settings forward, or the visible onboarding window.
+  `ReviewPrompt` asks only when Settings opens without a requested pane, never on
+  the way to fixing a problem.
   No control is focused when a pane opens
   (`SettingsTabViewController.clearFocus`). The
   window is a `SettingsWindow` that keeps every frame, the pane-switch
@@ -171,16 +173,16 @@ Read before editing this domain.
   `PasteReceipt`, posts Paste, and takes the destination's read as the delivery
   proof; it restores the clipboard 300 ms after the read and never before
   700 ms, and an unread paste (a read-only field) is shown with Copy after 3 s,
-  never retried. `PasteAccess.destination()`, asked just before writing, is
+  never retried. A cancel after Paste keeps that wait. `PasteAccess.destination()`, asked just before writing, is
   `SelectionTarget.destination`, the focused process unless a secure field
   holds focus (dictation's `PasteAccess.dictationTarget()` also reads bounded text
   around the caret for formatting without gating delivery on AX text); translation
   also requires it to be the original process, with
   no intervening typing, click or app activation (`SelectionActivity`). The
-  live adapters share the pasteboard through `LivePasteAccess`. No AX element,
+  live adapters share the pasteboard through `LiveSelectionAccess` and `LiveDictationAccess`. No AX element,
   range or value is compared: those checks failed in Chrome, Claude and Slack.
   The focused process is AX's system-wide focused application, else the
-  frontmost app (`SelectionTarget.focusedPID`). A
+  frontmost app (`focused_pid`). A
   failed AX answer logs its error code.
   Copy and Paste events go to the original pid and carry an app marker so the
   activity monitor ignores them. Their key codes come from the ASCII-capable
@@ -298,10 +300,10 @@ Read before editing this domain.
 - Grok runs with the `GROK_CLAUDE_*`/`GROK_CURSOR_*` compat cells off
   (`cliEnvironment`) and an empty tool allowlist, because otherwise it imports
   `~/.claude` rules, skills and MCP servers and may act as an agent instead of
-  translating (flag rationale in `GrokAdapter`). Its sign-in check is
+  translating (flags in `CliInvocation::grok`). Its sign-in check is
   `grok models` output.
 - agy has no system-prompt, tools-off or ignore-config flag, so it runs as the
-  app's own custom agent (`Antigravity.agentDefinition`, written to
+  app's own custom agent (`Antigravity::agent_definition`, written to
   `.agents/agents/translatelikeme/agent.md` under Application Support, which is
   its working directory): `inheritCustomizations: false`,
   `excludeDefaultComponents: true`, `tools: []`, the prompt in the message
@@ -339,7 +341,9 @@ Read before editing this domain.
   connects over `~/Library/Group Containers/K2GT9Q4S6U.tlm/s` (server-verified
   via `LOCAL_PEERTOKEN` + `TeamID K2GT9Q4S6U`), `BridgeClient` hot-plugs in-place
   selection copy/paste, cursor-aware dictation insertion, `Option` hold, and
-  speaker muting without reinstalling the App Store app.
+  speaker muting without reinstalling the App Store app. Requests run on their own threads and
+  can outlive their client: `BridgeHostCoordinator` stores per-client state only for
+  `connected_clients`, and a client closes a selection whose `SelectionStarted` came after its timeout.
 - Logging goes through `Logger.app(category)`, one subsystem.
 - Isolated first-run checks and native permission verification:
   `docs/fresh-install-testing.md`. `scripts/check-fresh-install.py` gives each

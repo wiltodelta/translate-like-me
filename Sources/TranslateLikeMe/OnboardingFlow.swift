@@ -24,6 +24,7 @@ final class OnboardingFlow {
         var openMicrophoneSettings: @MainActor () -> Void
         var openAccessibilitySettings: @MainActor () -> Void
         var activateDictation: @MainActor () async throws -> Void
+        var deactivateDictation: @MainActor () -> Void
         var complete: @MainActor () -> Void
     }
 
@@ -69,6 +70,7 @@ final class OnboardingFlow {
     func setDictation(_ wanted: Bool) {
         guard step == .preparation, operation == nil else { return }
         skipsDictation = !wanted
+        if !wanted { effects.deactivateDictation() }
         if speech == .failed {
             speech = .waiting
             error = nil
@@ -162,6 +164,8 @@ final class OnboardingFlow {
     func skipDictation() {
         guard step == .permissions, modelsReady, operation == nil, canSkipDictation else { return }
         skipsDictation = true
+        // A failed activation has already enabled it.
+        effects.deactivateDictation()
         error = nil
         refreshPermissions()
         if permissionsReady { permissionAction() }
@@ -224,7 +228,8 @@ extension OnboardingFlow.Effects {
                  guard dictation.phase == .ready else {
                      throw OnboardingFailure(message: dictation.error ?? String(localized: "Dictation is not ready."))
                  }
-             }, complete: {
+             }, deactivateDictation: { DictationController.shared.setEnabled(false) },
+             complete: {
                  Settings.didCompleteFirstRun = true
                  LocalPreparation.refreshSelected()
              })
@@ -257,7 +262,7 @@ extension OnboardingFlow {
             microphoneGranted: { mic }, accessibilityGranted: { trusted },
             requestMicrophone: { mic = true; return true },
             openMicrophoneSettings: {}, openAccessibilitySettings: { trusted = true },
-            activateDictation: {}, complete: {}))
+            activateDictation: {}, deactivateDictation: {}, complete: {}))
         flow.skipsDictation = stage.hasSuffix("skipped")
         switch stage {
         case "downloading":

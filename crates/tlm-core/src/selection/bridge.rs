@@ -221,11 +221,7 @@ impl BridgeClientController {
                 let cb = Arc::clone(&cb_conn);
                 spawn_thread(move || {
                     let req_id = tc.next_request_id();
-                    let wire = BridgeWireFrame::Request {
-                        id: req_id,
-                        payload: BridgeRequest::Hello,
-                    };
-                    let Ok(wire_json) = serde_json::to_string(&wire) else {
+                    let Some(wire_json) = request_line(req_id, BridgeRequest::Hello) else {
                         return;
                     };
                     if let Some(BridgeResponse::Status {
@@ -274,7 +270,18 @@ impl BridgeClientController {
                 };
                 match frame {
                     BridgeWireFrame::Response { id, payload } => {
-                        transport_frame.resolve_pending(id, payload);
+                        // The caller timed out, so nobody else will close this selection in Bridge.
+                        if let Some(BridgeResponse::SelectionStarted { id, text: Some(_) }) =
+                            transport_frame.resolve_pending(id, payload)
+                        {
+                            let finish = BridgeRequest::FinishSelection {
+                                id,
+                                replacement: None,
+                            };
+                            if let Some(wire_json) = request_line(transport_frame.next_request_id(), finish) {
+                                transport_frame.send_line(&wire_json);
+                            }
+                        }
                     }
                     BridgeWireFrame::Event { payload } => match payload {
                         BridgePushEvent::StatusChanged {
@@ -324,11 +331,7 @@ impl BridgeClientController {
     ) -> Option<BridgeResponse> {
         let transport = self.client.lock().unwrap().clone()?;
         let req_id = transport.next_request_id();
-        let wire = BridgeWireFrame::Request {
-            id: req_id,
-            payload: req.clone(),
-        };
-        let wire_json = serde_json::to_string(&wire).ok()?;
+        let wire_json = request_line(req_id, req.clone())?;
         transport.send_request_wait_cancellable(req_id, &wire_json, timeout, cancel)
     }
 
@@ -397,6 +400,14 @@ impl BridgeClientController {
         Ok(delivered)
     }
 
+    pub fn abandon_selection(&self, id: Uuid) {
+        let req = BridgeRequest::FinishSelection {
+            id,
+            replacement: None,
+        };
+        let _ = self.call(&req, Duration::from_secs(1));
+    }
+
     pub fn run_selection<E>(
         &self,
         cancel: Option<&AtomicBool>,
@@ -416,24 +427,12 @@ impl BridgeClientController {
             let result = match transform(&selection) {
                 Ok(r) => r,
                 Err(err) => {
-                    let _ = self.call(
-                        &BridgeRequest::FinishSelection {
-                            id,
-                            replacement: None,
-                        },
-                        Duration::from_secs(1),
-                    );
+                    self.abandon_selection(id);
                     return Err(err);
                 }
             };
             if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
-                let _ = self.call(
-                    &BridgeRequest::FinishSelection {
-                        id,
-                        replacement: None,
-                    },
-                    Duration::from_secs(1),
-                );
+                self.abandon_selection(id);
                 return Err(cancelled_err());
             }
             record_result(&result);
@@ -463,6 +462,10 @@ impl BridgeClientController {
         record_result(&result);
         Ok(SelectionOutcome::Result(result))
     }
+}
+
+fn request_line(id: u64, payload: BridgeRequest) -> Option<String> {
+    serde_json::to_string(&BridgeWireFrame::Request { id, payload }).ok()
 }
 
 pub struct BridgeDictationMute {

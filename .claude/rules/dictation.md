@@ -106,7 +106,7 @@ Compute-policy findings and the reproducible synthetic benchmark:
   `docs/qwen-integration.md`.
   Model and tokenizer revisions
   are pinned. `ModelSnapshot` checks every required Core ML component and
-  hashes existing files against the pinned revision's Hub metadata, using SHA-256
+  hashes existing files (except Finder's `.DS_Store`) against the pinned revision's Hub metadata, using SHA-256
   for LFS and Git blob SHA-1 for ordinary files. Remove corrupt files before
   resuming a partial download, preserve good files, and validate the result again;
   a transient `URLError` refetches after the network returns, resuming the SDK's
@@ -157,7 +157,7 @@ Compute-policy findings and the reproducible synthetic benchmark:
   reports ready with missing assets, and does not restart during termination.
   Do not reintroduce timed
   eviction without measuring reload latency.
-- Capture uses an input-only AUHAL (`HALDictationInputGraph`, `kAudioUnitSubType_HALOutput`),
+- Capture uses an input-only AUHAL (`AuhalInputGraph`, `kAudioUnitSubType_HALOutput`),
   without voice processing (user decision) and with output bus 0 disabled before binding
   `kAudioOutputUnitProperty_CurrentDevice` to the resolved `AudioDeviceID` (Apple TN2091), so
   Core Audio never constructs a default-device aggregate with the system output or switches a
@@ -167,18 +167,18 @@ Compute-policy findings and the reproducible synthetic benchmark:
   microphone (process input-running reads zero). Warm up only with an existing grant, after
   preparation's permission check; rebuild after wake, on an idle configuration
   change, on a microphone choice, or when the resolved input hardware or its format
-  differs from the one the unit was built on. `DictationInputRoute.resolve`
+  differs from the one the unit was built on. `resolve_input_route_with`
   validates the chosen UID, liveness and input channels, else follows a usable
   non-Bluetooth system input, bypassing a Bluetooth system input to a live
   built-in or wired (`usb`/`thunderbolt`/`pci`/`firewire`) local microphone
   before falling back to Bluetooth, without overwriting the saved preference
   (never auto-select Continuity or virtual/aggregate inputs during that bypass). Every
-  prepared graph binds its resolved `AudioDeviceID` directly; `followsSystem` records only
-  selection provenance, and `DictationInputRoute.hardware` normalizes it so synthesized
+  prepared graph binds its resolved `AudioDeviceID` directly; `follows_system` records only
+  selection provenance, and `AudioInputRoute::hardware_identity` normalizes it so synthesized
   `Equatable` compares numeric ID, UID, native rate, channels, data source and transport,
   leaving a bound local microphone uninterrupted when Bluetooth headphones connect or disconnect.
   Snapshot the route after building the graph, never before.
-  `DictationInputObserver` forwards topology and selected-device property events
+  `TlmAudioObserver` (`audio_macos.m`) forwards topology and selected-device property events
   to the capture queue, unregisters on shutdown and ignores unchanged snapshots.
   Re-prepare an absent idle input when hardware returns. Drain rechecks the route
   and rejects an unexpected stop rather than trusting notification delivery.
@@ -212,10 +212,10 @@ Compute-policy findings and the reproducible synthetic benchmark:
   the recovery window. Do not infer a broken route from silence alone, since a
   hardware-muted headset can deliver a stable zero stream.
 - In configuration callbacks, read the current graph from worker state
-  inside the capture queue, guarded by the graph generation. `HALDictationInputGraph`
-  stays confined to the capture queue and releases its `Unmanaged<HALRenderContext>`
+  inside the capture queue, guarded by the graph generation. `AuhalInputGraph`
+  stays confined to the capture queue and frees its `TlmAuhalState`
   only after removing property listeners, stopping I/O and disposing the `AudioUnit`.
-  Offline tests exercise `HALRenderContext` through its custom render closure rather than
+  Offline tests drive a fake `InputAudioGraph` rather than
   calling `AudioUnitInitialize` on a `HALOutput` input unit, which triggers a preflight
   `kTCCServiceMicrophone` check in `coreaudiod`.
 - Delivery goes wherever keyboard focus is when recognition finishes, in any
@@ -233,7 +233,7 @@ Compute-policy findings and the reproducible synthetic benchmark:
   `PasteDelivery.insert` via `DictationInsertion.format` without logging any UI text or titles
   (non-English `NLTagger` `LinguisticData` assets are on-demand and absent on fresh Macs and CI
   runners, where `NLTagger`'s orthographic fallback tags every capitalized German word as `.noun`,
-  so German lowercasing checks `germanCommonLowercase` before `NLTagger` and keeps unrecognized
+  so German lowercasing checks `GERMAN_COMMON_LOWERCASE` before `NLTagger` and keeps unrecognized
   German words capitalized).
 - `PasteDelivery` follows the shared contract in `architecture.md`
   (`SelectionWorkflow`); `insert` snapshots the clipboard just before writing. TransientType keeps clipboard managers from

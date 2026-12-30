@@ -21,6 +21,18 @@ final class SettingsStorePickTests: XCTestCase {
         }
     }
 
+    func testDictationShortcutChangeIsObserved() {
+        let saved = Settings.dictationShortcut
+        defer { Settings.dictationShortcut = saved }
+        let store = SettingsStore(refreshCatalog: { _ in })
+        let changed = expectation(description: "Views showing the hold key are told")
+        withObservationTracking { _ = store.dictationShortcut } onChange: { changed.fulfill() }
+        let left = KeyCombo(keyCode: 58, modifiers: saved?.modifiers ?? 0)
+        store.dictationShortcut = left
+        wait(for: [changed], timeout: 1)
+        XCTAssertEqual(Settings.dictationShortcut, left)
+    }
+
     func testUnknownEffortStaysVisibleAndCanBeCleared() {
         let savedProvider = Settings.provider, savedPick = Settings.harnessPick(for: .antigravity)
         defer {

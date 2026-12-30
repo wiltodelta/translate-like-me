@@ -375,15 +375,7 @@ pub(crate) fn bridge_client_abort_selection_impl(client_ptr: *mut c_void, id_ptr
         return;
     };
     let ctrl = Arc::clone(unsafe { &*(client_ptr.cast::<Arc<BridgeClientController>>()) });
-    spawn_thread(move || {
-        let _ = ctrl.call(
-            &BridgeRequest::FinishSelection {
-                id,
-                replacement: None,
-            },
-            Duration::from_secs(1),
-        );
-    });
+    spawn_thread(move || ctrl.abandon_selection(id));
 }
 
 pub(crate) fn bridge_client_deliver_dictation_async_impl(

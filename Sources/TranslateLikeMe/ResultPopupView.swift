@@ -12,10 +12,15 @@ struct ResultPopupView: View {
     let kind: PopupController.ResultKind
     let close: () -> Void
 
+    // The App Store edition without Bridge always hands the result over here.
+    private var insertionWasPossible: Bool {
+        !AppEdition.current.showsDirectInsertionHelp(canInsertDirectly: BridgeClient.shared.canInsertDirectly)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             PopupHeader(symbol: kind.symbol, color: .secondaryText, title: kind.header,
-                        subtitle: "Couldn't insert the text",
+                        subtitle: insertionWasPossible ? "Couldn't insert the text" : nil,
                         closeIdentifier: "result-popup-close", close: close)
             ScrollView {
                 Text(model.body)

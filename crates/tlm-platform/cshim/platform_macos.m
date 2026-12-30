@@ -379,7 +379,7 @@ char *tlm_preferred_languages_json(void) {
     }
 }
 
-static void tlm_run_on_main_if_app_running(dispatch_block_t block) {
+void tlm_run_on_main_if_app_running(dispatch_block_t block) {
     if (![NSThread isMainThread] && NSApp && [NSApp isRunning]) {
         dispatch_sync(dispatch_get_main_queue(), block);
     } else {

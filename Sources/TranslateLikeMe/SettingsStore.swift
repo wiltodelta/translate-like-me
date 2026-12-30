@@ -91,6 +91,15 @@ final class SettingsStore {
         }
     }
 
+    // Stored, so the views that show it follow a change.
+    var dictationShortcut: KeyCombo? {
+        didSet {
+            guard dictationShortcut != oldValue else { return }
+            Settings.dictationShortcut = dictationShortcut
+            HotKeyManager.shared.reload()
+        }
+    }
+
     init(refreshCatalog: @escaping (Provider) async -> Void = { await EngineStatus.refreshModels(for: $0) },
          localConfigurationChanged: @escaping () -> Void = {}) {
         self.localConfigurationChanged = localConfigurationChanged
@@ -100,6 +109,7 @@ final class SettingsStore {
         pairs = Settings.languagePairs
         rewritePresets = Settings.rewritePresets
         dictationVocabulary = Settings.dictationVocabulary
+        dictationShortcut = Settings.dictationShortcut
         modelChanges = NotificationCenter.default.publisher(for: .harnessModelsChanged)
             .sink { [weak self] notification in
                 // EngineStatus publishes only on the main actor.
@@ -196,14 +206,6 @@ final class SettingsStore {
         let refresh = refreshCatalog
         Task {
             await refresh(asked)
-        }
-    }
-
-    var dictationShortcut: KeyCombo? {
-        get { Settings.dictationShortcut }
-        set {
-            Settings.dictationShortcut = newValue
-            HotKeyManager.shared.reload()
         }
     }
 

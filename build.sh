@@ -190,19 +190,18 @@ else:
 port_name = data["CFBundleName"]
 data["NSServices"] = [
     {
-        "NSMenuItem": {"default": "Translate with Translate Like Me"},
-        "NSMessage": "translateSelectionService",
+        "NSMenuItem": {"default": title},
+        "NSMessage": message,
         "NSPortName": port_name,
         "NSSendTypes": ["public.utf8-plain-text", "NSStringPboardType"],
         "NSReturnTypes": ["public.utf8-plain-text", "NSStringPboardType"],
-    },
-    {
-        "NSMenuItem": {"default": "Rewrite with Translate Like Me"},
-        "NSMessage": "rewriteSelectionService",
-        "NSPortName": port_name,
-        "NSSendTypes": ["public.utf8-plain-text", "NSStringPboardType"],
-        "NSReturnTypes": ["public.utf8-plain-text", "NSStringPboardType"],
-    },
+        # Milliseconds; the default 30 s drops a slow result. Above SystemServicesProvider's deadline.
+        "NSTimeout": "130000",
+    }
+    for title, message in (
+        ("Translate with Translate Like Me", "translateSelectionService"),
+        ("Rewrite with Translate Like Me", "rewriteSelectionService"),
+    )
 ]
 with open(plist_path, "wb") as f:
     plistlib.dump(data, f, sort_keys=True)
@@ -260,11 +259,14 @@ info.setdefault("NSServices", []).append({
 })
 plist_path.write_bytes(plistlib.dumps(info))
 
-catalog = json.loads(Path("Resources/Localizable.xcstrings").read_text())
-for language, entry in catalog["strings"][title]["localizations"].items():
+strings = json.loads(Path("Resources/Localizable.xcstrings").read_text())["strings"]
+titles = [service["NSMenuItem"]["default"] for service in info["NSServices"]]
+for language in strings[title]["localizations"]:
     folder = contents / "Resources" / f"{language}.lproj"
     folder.mkdir(exist_ok=True)
-    (folder / "ServicesMenu.strings").write_bytes(plistlib.dumps({title: entry["stringUnit"]["value"]}))
+    (folder / "ServicesMenu.strings").write_bytes(plistlib.dumps(
+        {key: strings[key]["localizations"][language]["stringUnit"]["value"] for key in titles}
+    ))
 PYTHON
 fi
 cp "Resources/PrivacyInfo.xcprivacy" "$APP/Contents/Resources/PrivacyInfo.xcprivacy"

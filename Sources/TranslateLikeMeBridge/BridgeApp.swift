@@ -211,9 +211,17 @@ final class BridgeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
 
-    nonisolated func standardUserDriverShouldHandleShowingScheduledUpdate(
-        _ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool
-    ) -> Bool {
-        false
+    // Bridge has no menu or Dock icon to announce an update from, so Sparkle shows its
+    // window and a Dock icon appears with it: the window alone can open behind other apps.
+    nonisolated func standardUserDriverWillHandleShowingUpdate(
+        _ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState
+    ) {
+        MainActor.assumeIsolated { _ = NSApp.setActivationPolicy(.regular) }
+    }
+
+    nonisolated func standardUserDriverWillFinishUpdateSession() {
+        MainActor.assumeIsolated {
+            if window?.isVisible != true { NSApp.setActivationPolicy(.accessory) }
+        }
     }
 }

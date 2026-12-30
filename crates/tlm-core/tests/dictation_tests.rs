@@ -288,3 +288,28 @@ fn qwen_decoding_short_candidate_rescoring_and_language_preference() {
     );
     assert!((short_prefix.no_speech_boost() - 16.0f32.ln()).abs() < 1e-5);
 }
+
+#[test]
+fn fuzzy_vocabulary_keeps_a_listed_spelling_over_a_listed_near_homophone() {
+    for raw in ["Anderson, Andersen", "Andersen, Anderson"] {
+        let vocab = DictationVocabulary::parse(raw);
+        for spoken in ["I met Andersen today.", "I met Anderson today."] {
+            assert_eq!(vocab.apply_replacements(spoken), spoken, "{raw}");
+        }
+    }
+}
+
+#[test]
+fn english_weekdays_months_and_languages_keep_their_capital_mid_sentence() {
+    let context = DictationInsertionContext::new(Some("Please, ".into()), Some(String::new()), true);
+    let format = |text: &str| {
+        DictationInsertion::format(text, &context, &DictationVocabulary::empty(), &["en".into()])
+    };
+    for (spoken, expected) in [
+        ("Monday works for me", "Monday works for me"),
+        ("English is fine with me", "English is fine with me"),
+        ("Send the report today", "send the report today"),
+    ] {
+        assert_eq!(format(spoken), expected);
+    }
+}

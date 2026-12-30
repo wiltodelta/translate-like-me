@@ -126,6 +126,7 @@ final class AppEditionAndBridgeTests: XCTestCase {
                 openMicrophoneSettings: {},
                 openAccessibilitySettings: { openedAccessibility = true },
                 activateDictation: {},
+                deactivateDictation: {},
                 complete: { completed = true }
             ),
             requiresAccessibility: false
@@ -236,6 +237,23 @@ final class AppEditionAndBridgeTests: XCTestCase {
         }
         XCTAssertEqual(board.string(forType: .string), "Привет: Hello service")
         XCTAssertEqual(results[.translation], "Привет: Hello service")
+    }
+
+    func testServiceThatOutlivesItsDeadlineReportsTheTimeout() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("Hello service", forType: .string)
+        var shown: [String] = []
+        SystemServicesProvider.shared.performService(on: board, kind: .translation, error: nil, timeout: 0.05,
+                                                     present: { shown.append($0.localizedDescription) },
+                                                     transform: { _ in
+            try await Task.sleep(for: .seconds(60))
+            return "late"
+        })
+        XCTAssertEqual(shown, [TranslatorError.timedOut.localizedDescription])
+        XCTAssertEqual(board.string(forType: .string), "Hello service")
+        XCTAssertFalse(TranslationActivity.shared.isBusy)
     }
 
     private func waitUntil(

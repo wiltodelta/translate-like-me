@@ -139,6 +139,10 @@ fn model_snapshot_validates_git_and_lfs_cleans_corrupt_and_rejects_unverified() 
             .is_ok()
     );
 
+    // Finder's own file in a verified model folder is not damage:
+    std::fs::write(fx_root.file("weights/.DS_Store"), b"finder").unwrap();
+    assert!(fx_root.snapshot().invalid_files(None).unwrap().is_empty());
+
     // 4) Wrong revision rejected:
     let fx_rev = SnapshotFixture::new("speech.mlmodelc");
     fx_rev.write("model.mil", b"program", false, Some(&"b".repeat(40)));

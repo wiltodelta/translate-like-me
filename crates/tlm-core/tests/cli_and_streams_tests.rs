@@ -57,6 +57,14 @@ fn cli_streams_parse_answers_partial_lines_and_errors() {
         "ERROR: {\"type\":\"error\",\"status\":400}\n"
     );
 
+    assert!(CodexStream::failed(&codex_err_out));
+    let codex_retry = r#"{"type":"error","message":"Reconnecting... 1/5"}"#;
+    assert!(
+        !CodexStream::failed(&lines(&[codex_started, codex_retry, codex_msg, codex_done])),
+        "A retried connection that completed is not a failure"
+    );
+    assert!(CodexStream::failed(&lines(&[codex_started, codex_retry])));
+
     let grok_thought = r#"{"type":"thought","data":"Translating."}"#;
     let grok_first = r#"{"type":"text","data":"Hi"}"#;
     let grok_second = r#"{"type":"text","data":"."}"#;

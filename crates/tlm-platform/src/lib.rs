@@ -36,9 +36,10 @@ pub use audio_mute::{
 };
 pub use ax_selection::{
     PasteboardSnapshotHandle, PromisedPasteReceiptHandle, RawFocusedAxQuery, SelectionActivityHandle,
-    app_bundle_id_for_pid, ax_is_trusted, copy_selection_live, focused_pid, frontmost_app_localized_name,
-    open_accessibility_settings, pasteboard_change_count, pasteboard_get_string, pasteboard_set_string,
-    prompt_for_accessibility, query_focused_ax, resolve_paste_destination,
+    app_bundle_id_for_pid, ax_is_trusted, copy_has_settled, copy_selection_live, focused_pid,
+    frontmost_app_localized_name, interrupted_copy_mark, open_accessibility_settings,
+    pasteboard_change_count, pasteboard_get_string, pasteboard_set_string, prompt_for_accessibility,
+    query_focused_ax, resolve_paste_destination,
 };
 pub use bridge_client::UnixBridgeClient;
 pub use bridge_ipc::{PeerSecurityPolicy, UnixBridgeServer, verify_unix_peer};

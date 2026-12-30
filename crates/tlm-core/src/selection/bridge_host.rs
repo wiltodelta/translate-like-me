@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -121,6 +121,8 @@ impl BridgeHostDependencies {
 
 struct HostMutableState {
     sessions: HashMap<Uuid, (Uuid, Box<dyn BridgeSelectionSession>)>,
+    /// Requests run on their own threads, so one can finish after its client has gone.
+    connected_clients: HashSet<Uuid>,
     option_client_id: Option<Uuid>,
     option_generation: u64,
     muted_client_id: Option<Uuid>,
@@ -151,6 +153,7 @@ impl BridgeHostCoordinator {
             deps_dictation_snapshot: deps.dictation_snapshot,
             state: Mutex::new(HostMutableState {
                 sessions: HashMap::new(),
+                connected_clients: HashSet::new(),
                 option_client_id: None,
                 option_generation: 0,
                 muted_client_id: None,
@@ -176,15 +179,17 @@ impl BridgeHostCoordinator {
                 if !(self.deps_trusted)() {
                     return BridgeResponse::SelectionStarted { id, text: None };
                 }
-                let Some(session) = (self.deps_start_selection)() else {
+                let Some(mut session) = (self.deps_start_selection)() else {
                     return BridgeResponse::SelectionStarted { id, text: None };
                 };
                 let text = session.copied_text().to_string();
-                self.state
-                    .lock()
-                    .unwrap()
-                    .sessions
-                    .insert(id, (client_id, session));
+                let mut st = self.state.lock().unwrap();
+                if !st.connected_clients.contains(&client_id) {
+                    drop(st);
+                    session.finish(None);
+                    return BridgeResponse::SelectionStarted { id, text: None };
+                }
+                st.sessions.insert(id, (client_id, session));
                 BridgeResponse::SelectionStarted { id, text: Some(text) }
             }
             BridgeRequest::FinishSelection { id, replacement } => {
@@ -231,10 +236,15 @@ impl BridgeHostCoordinator {
         }
     }
 
+    pub fn client_connected(&self, client_id: Uuid) {
+        self.state.lock().unwrap().connected_clients.insert(client_id);
+    }
+
     pub fn client_disconnected(&self, client_id: Uuid) {
         let mut stop_option = false;
         let abandoned: Vec<Box<dyn BridgeSelectionSession>> = {
             let mut st = self.state.lock().unwrap();
+            st.connected_clients.remove(&client_id);
             let list: Vec<_> = st
                 .sessions
                 .extract_if(|_, (cid, _)| *cid == client_id)
@@ -273,12 +283,13 @@ impl BridgeHostCoordinator {
     fn set_muted(&self, client_id: Uuid, muted: bool) {
         let mut st = self.state.lock().unwrap();
         if muted {
+            if !st.connected_clients.contains(&client_id) {
+                return;
+            }
             st.muted_client_id = Some(client_id);
             st.mute.engage();
-        } else {
-            if st.muted_client_id == Some(client_id) {
-                st.muted_client_id = None;
-            }
+        } else if st.muted_client_id == Some(client_id) {
+            st.muted_client_id = None;
             st.mute.release();
         }
     }
@@ -289,6 +300,9 @@ impl BridgeHostCoordinator {
         let desired_code = key_code.filter(|&c| c >= 0 && trusted);
         let generation = {
             let mut st = self.state.lock().unwrap();
+            if !st.connected_clients.contains(&client_id) {
+                return;
+            }
             st.option_generation = st.option_generation.wrapping_add(1);
             st.option_client_id = desired_code.map(|_| client_id);
             st.option_generation
@@ -326,6 +340,7 @@ impl RunningBridgeServer {
         on_clients_changed: Arc<dyn Fn(usize) + Send + Sync>,
     ) -> Result<Self, String> {
         let coord_req = Arc::clone(&coordinator);
+        let coord_conn = Arc::clone(&coordinator);
         let coord_disc = Arc::clone(&coordinator);
         let client_count = Arc::new(AtomicUsize::new(0));
         let count_store = Arc::clone(&client_count);
@@ -335,6 +350,9 @@ impl RunningBridgeServer {
             Arc::new(move |n| {
                 count_store.store(n, Ordering::Relaxed);
                 on_clients_changed(n);
+            }),
+            Arc::new(move |client_id| {
+                coord_conn.client_connected(client_id);
             }),
             Arc::new(move |client_id| {
                 coord_disc.client_disconnected(client_id);

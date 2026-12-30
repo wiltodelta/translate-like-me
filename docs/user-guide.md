@@ -15,6 +15,27 @@ Translate Like Me.
   or, for the local model, 16 GB of memory for Gemma 4 12B (8 GB for Gemma 4
   E2B) and room for its download (7 GB or 3.6 GB) with 2 GB to spare.
 
+## Mac App Store version
+
+The [Mac App Store version](https://apps.apple.com/app/apple-store/id6836458723)
+runs in the App Sandbox. It uses local models only, asks for no Accessibility
+access and updates through the App Store. The rest of this guide describes the
+direct download; these are the differences.
+
+- **Translate and Rewrite:** select text and choose **Translate with Translate
+  Like Me** or **Rewrite with Translate Like Me** from the Services menu. They
+  use the first language pair and the first Rewrite preset, and replace the
+  selection in place. A pair's or preset's shortcut works on copied text: copy
+  it, press the shortcut, then copy the result from the popup.
+- **Dictation:** hold **⌥⌘K**, speak, release and copy the result.
+- **Translate Like Me Bridge** is an optional free companion app. Download
+  `Translate-Like-Me-Bridge` from the
+  [latest release](https://github.com/wiltodelta/translate-like-me/releases/latest),
+  open it and grant it Accessibility. Shortcuts then replace selected text in
+  place, dictation appears at the cursor, the hold key can be an Option key and
+  sound is muted while you speak. Bridge runs in the background without an icon
+  and offers its own updates; open it again to see its status.
+
 ## First run
 
 A new profile receives a language-pair suggestion from macOS preferred languages
@@ -329,6 +350,9 @@ remove its settings too:
 defaults delete com.wiltodelta.translatelikeme
 ```
 
+For the Mac App Store version, use `com.wiltodelta.translatelikeme.mas`. Quit
+and remove Translate Like Me Bridge separately if you installed it.
+
 API keys saved by versions up to 2.6, which had an API-key mode, are removed
 from the keychain the first time a later version starts.
 
@@ -357,5 +381,6 @@ name is the identifier and which launch now removes; and the Accessibility grant
 relies on. Changing the identifier migrates none of them. An existing install would come up as a stranger, with its settings
 gone and Accessibility needing to be granted again, so treat it as fixed rather
 than as a string to tidy up. It is registered as an explicit App ID for team
-K2GT9Q4S6U in the Apple Developer portal, which reserves it for a future Mac App
-Store build.
+K2GT9Q4S6U in the Apple Developer portal. The Mac App Store version and Bridge
+have identifiers, settings and permissions of their own
+(`com.wiltodelta.translatelikeme.mas` and `com.wiltodelta.translatelikeme.bridge`).

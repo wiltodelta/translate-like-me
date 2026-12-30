@@ -10,6 +10,8 @@
 
 static const int64_t TLM_EVENT_MARKER = 0x544C4D;
 
+void tlm_run_on_main_if_app_running(dispatch_block_t block); // platform_macos.m
+
 static char *tlm_ax_dup(NSString *str) {
     if (!str) return NULL;
     const char *utf8 = [str UTF8String];
@@ -172,6 +174,15 @@ static bool tlm_ax_selected_range(AXUIElementRef el, double deadline, CFRange *o
     return ok;
 }
 
+// A range cut at a fixed UTF-16 offset can split an emoji. NSJSONSerialization rejects the
+// lone surrogate, which would lose the whole focused-element answer, not just this text.
+static NSString *tlm_trim_split_surrogates(NSString *text) {
+    NSUInteger start = 0, end = text.length;
+    if (end > start && CFStringIsSurrogateLowCharacter([text characterAtIndex:start])) start++;
+    if (end > start && CFStringIsSurrogateHighCharacter([text characterAtIndex:end - 1])) end--;
+    return [text substringWithRange:NSMakeRange(start, end - start)];
+}
+
 static NSString *tlm_ax_string_for_range(AXUIElementRef el, CFRange range, double deadline, AXError *outErr) {
     if (range.location < 0 || range.length < 0) {
         if (outErr) *outErr = kAXErrorIllegalArgument;
@@ -192,7 +203,7 @@ static NSString *tlm_ax_string_for_range(AXUIElementRef el, CFRange range, doubl
     if (outErr) *outErr = err;
     NSString *res = nil;
     if (err == kAXErrorSuccess && val && CFGetTypeID(val) == CFStringGetTypeID()) {
-        res = [(__bridge NSString *)val copy];
+        res = tlm_trim_split_surrogates((__bridge NSString *)val);
     }
     if (val) CFRelease(val);
     return res;
@@ -400,11 +411,7 @@ void tlm_selection_activity_start_monitors(void *ptr) {
             [m invalidateWith:3];
         }];
     };
-    if ([NSThread isMainThread]) {
-        setup();
-    } else {
-        dispatch_sync(dispatch_get_main_queue(), setup);
-    }
+    tlm_run_on_main_if_app_running(setup);
 }
 
 void tlm_selection_activity_stop_monitors(void *ptr) {
@@ -418,10 +425,11 @@ void tlm_selection_activity_stop_monitors(void *ptr) {
             m.workspaceObserver = nil;
         }
     };
-    if ([NSThread isMainThread]) {
+    // Bridge joins its socket threads on the main thread at quit, so waiting for main here deadlocks.
+    if ([NSThread isMainThread] || !(NSApp && [NSApp isRunning])) {
         teardown();
     } else {
-        dispatch_sync(dispatch_get_main_queue(), teardown);
+        dispatch_async(dispatch_get_main_queue(), teardown);
     }
 }
 

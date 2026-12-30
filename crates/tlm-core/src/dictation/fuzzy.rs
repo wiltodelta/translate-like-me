@@ -182,14 +182,12 @@ impl DictationVocabularyFuzzy {
         terms: &[VocabularyFuzzyTerm],
     ) -> Option<SpanMatch> {
         let base = Self::build_features(start, end, tokens, text);
-        for term in terms {
-            if let Some(cost) = Self::match_cost(&base, term) {
-                return Some(SpanMatch {
-                    replacement: term.written.clone(),
-                    end,
-                    cost,
-                });
-            }
+        if let Some((cost, term)) = Self::closest_term(&base, terms.iter()) {
+            return Some(SpanMatch {
+                replacement: term.written.clone(),
+                end,
+                cost,
+            });
         }
         if tokens[end].script != VocabularyScript::Hangul {
             return None;
@@ -197,16 +195,29 @@ impl DictationVocabularyFuzzy {
         let last_str = &text[tokens[end].range.clone()];
         let (stem, particle) = Self::strip_hangul_particle(last_str)?;
         let stemmed = Self::build_stemmed_hangul_features(start, end, stem, tokens, text);
-        for term in terms.iter().filter(|t| t.script != VocabularyScript::Hangul) {
-            if let Some(cost) = Self::match_cost(&stemmed, term) {
-                return Some(SpanMatch {
-                    replacement: format!("{}{particle}", term.written),
-                    end,
-                    cost,
-                });
-            }
-        }
-        None
+        let foreign = terms.iter().filter(|t| t.script != VocabularyScript::Hangul);
+        Self::closest_term(&stemmed, foreign).map(|(cost, term)| SpanMatch {
+            replacement: format!("{}{particle}", term.written),
+            end,
+            cost,
+        })
+    }
+
+    /// The cheapest match, never merely the first: a listed spelling must not turn into a listed
+    /// near-homophone. Equal costs prefer the identical spelling, then the vocabulary's order.
+    fn closest_term<'a>(
+        span: &SpanFeatures,
+        terms: impl Iterator<Item = &'a VocabularyFuzzyTerm>,
+    ) -> Option<(usize, &'a VocabularyFuzzyTerm)> {
+        terms
+            .filter_map(|term| Self::match_cost(span, term).map(|cost| (cost, term)))
+            .min_by_key(|(cost, term)| {
+                (
+                    *cost,
+                    span.raw_text != term.written,
+                    span.collapsed != term.collapsed_key,
+                )
+            })
     }
 
     fn build_features(start: usize, end: usize, tokens: &[WordToken], text: &str) -> SpanFeatures {

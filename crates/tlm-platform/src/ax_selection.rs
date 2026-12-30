@@ -413,6 +413,18 @@ pub fn pasteboard_set_string(text: &str) {
     let _ = text;
 }
 
+/// The change count an interrupted copy may be undone at, so the user's clipboard comes back.
+/// After typing, the change could be the user's own Copy, which must stay.
+pub fn interrupted_copy_mark(reason: &str, copied: i64, after_read: i64) -> Option<i64> {
+    (after_read == copied && reason != "keyboard").then_some(copied)
+}
+
+/// An app clears the clipboard before writing to it, so blank text right after the change may still
+/// be on its way.
+pub fn copy_has_settled(text: Option<&str>, since_change: Duration) -> bool {
+    text.is_some_and(|t| !t.trim().is_empty()) || since_change >= Duration::from_millis(100)
+}
+
 pub fn copy_selection_live(
     pid: i32,
     key_code: u16,
@@ -437,9 +449,11 @@ pub fn copy_selection_live(
     let _ = key_code;
 
     let deadline = Instant::now() + Duration::from_millis(700);
-    while Instant::now() < deadline {
+    let mut changed_at: Option<Instant> = None;
+    loop {
         let now_count = pasteboard_change_count();
         if now_count != before {
+            let since_change = changed_at.get_or_insert_with(Instant::now).elapsed();
             let text = pasteboard_get_string();
             let after_read = pasteboard_change_count();
             if !activity.is_unchanged() || after_read != now_count {
@@ -448,12 +462,17 @@ pub fn copy_selection_live(
                     activity.invalidation_reason(),
                     after_read != now_count
                 ));
-                return (None, None);
+                let mark = interrupted_copy_mark(activity.invalidation_reason(), now_count, after_read);
+                return (None, mark);
             }
-            if text.as_deref().is_none_or(|s| s.trim().is_empty()) {
-                Logger::new("selection").notice("Copy returned no nonblank plain text");
+            if copy_has_settled(text.as_deref(), since_change) {
+                if text.as_deref().is_none_or(|s| s.trim().is_empty()) {
+                    Logger::new("selection").notice("Copy returned no nonblank plain text");
+                }
+                return (text, Some(now_count));
             }
-            return (text, Some(now_count));
+        } else if Instant::now() >= deadline {
+            break;
         }
         std::thread::sleep(Duration::from_millis(20));
     }

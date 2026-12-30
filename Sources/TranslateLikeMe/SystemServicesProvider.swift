@@ -61,6 +61,8 @@ final class SystemServicesProvider: NSObject {
     func performService(on pasteboard: NSPasteboard,
                         kind: PopupController.ResultKind,
                         error: AutoreleasingUnsafeMutablePointer<NSString?>?,
+                        timeout: TimeInterval = 120,
+                        present: @MainActor (Error) -> Void = SystemServicesProvider.present,
                         transform: @escaping SelectionTransform) {
         guard let input = pasteboard.string(forType: .string),
               !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -85,7 +87,8 @@ final class SystemServicesProvider: NSObject {
             task.cancel()
             CFRunLoopStop(runLoop)
         }
-        let deadline = Date().addingTimeInterval(120)
+        // Below the services' NSTimeout (build.sh), after which macOS stops waiting.
+        let deadline = Date().addingTimeInterval(timeout)
         while outcome == nil && !task.isCancelled {
             let remaining = deadline.timeIntervalSinceNow
             if remaining <= 0 { break }
@@ -93,24 +96,30 @@ final class SystemServicesProvider: NSObject {
         }
         ActivityIndicator.translation.hide()
         TranslationActivity.shared.isBusy = false
+        if outcome == nil, !task.isCancelled {
+            task.cancel()
+            outcome = .failure(TranslatorError.timedOut)
+        }
         switch outcome {
         case .success(let output):
             pasteboard.clearContents()
             pasteboard.setString(output, forType: .string)
             servicesLog.notice("NSServices completed \(String(describing: kind), privacy: .public)")
         case .failure(let failure):
-            if !(failure is CancellationError) {
-                let message = failure.localizedDescription
-                error?.pointee = message as NSString
-                if let limit = failure as? LimitReachedError {
-                    PopupController.shared.showLimitReached(limit.message)
-                } else {
-                    PopupController.shared.showError(message,
-                                                     settings: TranslationController.settingsPane(for: failure))
-                }
-            }
+            guard !(failure is CancellationError) else { return }
+            error?.pointee = failure.localizedDescription as NSString
+            present(failure)
         case nil:
-            task.cancel()
+            break
+        }
+    }
+
+    private static func present(_ failure: Error) {
+        if let limit = failure as? LimitReachedError {
+            PopupController.shared.showLimitReached(limit.message)
+        } else {
+            PopupController.shared.showError(failure.localizedDescription,
+                                             settings: TranslationController.settingsPane(for: failure))
         }
     }
 }
