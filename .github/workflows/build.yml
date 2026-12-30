@@ -261,16 +261,19 @@ jobs:
         echo "NOTARY_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
 
     # Verify the sandboxed Mac App Store edition compiles cleanly with zero Sparkle
-    # linkage before assembling the shipping Direct and Bridge bundles (running
-    # Direct + Bridge afterwards leaves .build warm for the Direct target cache).
+    # linkage on main pushes and release tags (skipped on PRs to save ~4.4 min of
+    # macos-26 latency per PR commit).
     - name: Verify Mac App Store edition build
+      if: github.event_name != 'pull_request'
       run: |
         EDITION=mas ./build.sh
         rm -rf "Translate Like Me MAS Dev.app"
 
     # build.sh stamps the version from the tag (git describe), so the checkout
-    # needs the tags fetched above.
-    - name: Build Direct and Bridge app bundles (Developer ID with timestamp on tag, ad hoc otherwise)
+    # needs the tags fetched above. Full Direct + Bridge bundle assembly runs on
+    # main and tags; PRs already compile and test all Swift + Rust code above.
+    - name: Build Direct and Bridge app bundles (Developer ID with timestamp on tag, ad hoc on main)
+      if: github.event_name != 'pull_request'
       run: |
         if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export RELEASE=1; fi
         ./build.sh
@@ -334,13 +337,14 @@ jobs:
         grep -q 'sparkle:edSignature' bridge-appcast.xml
         cat bridge-appcast.xml
 
-    - name: Zip unsigned builds (not a tag)
-      if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+    - name: Zip unsigned builds (main branch only)
+      if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') }}
       run: |
         ./notarize.sh --zip-only
         EDITION=bridge ./notarize.sh --zip-only
 
     - name: Upload app bundles
+      if: github.event_name != 'pull_request'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: Translate-Like-Me-macOS
