@@ -1,4 +1,4 @@
-# Local model candidates (October-November 2026)
+# Local model candidates (October-December 2026)
 
 > Research and benchmark record. The shipping catalog is in [dictation](dictation.md) and
 > [local translation](local-translation.md).
@@ -449,3 +449,103 @@ rule (5) single-version clause and echo retry) and `Rewrite.systemPrompt`,
 
 Receipts, scripts and raw outputs for the November 15 runs are kept under
 `~/.local/state/agent-artifacts/translate-like-me/local-model-candidates-2026-11-15/`.
+
+---
+
+## December 30, 2026 follow-up: TelegramMessenger/TinyASR
+
+Evaluated [`TelegramMessenger/TinyASR`](https://huggingface.co/TelegramMessenger/TinyASR)
+(revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`) with its pure-Rust,
+zero-dependency runtime [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr)
+(v10, `edition = "2024"`, `#![deny(unsafe_code)]`; relicensed from GPL-3.0 to
+`Apache-2.0` on December 29, 2026; Silero VAD `MIT`; trained primarily on
+YODAS v3 `CC-BY-3.0`). No app source, catalog entry or setting was changed.
+
+### Architecture and packaging fit
+
+- **38 per-language/family INT4 Zipformer/Zapformer packs** (`*.tzf.gz`,
+  `28.7-37.9 MiB` each, covering 74 ISO languages / 75 with script variants),
+  paired with `tinylid.bin.gz` (`3.70 MiB`, 78 languages), `silero_vad.onnx.gz`
+  (`1.85 MiB`) and optional `tinypar.tpar.gz` (`0.68 MiB`).
+- **One language per recognition (v10):** `tinyasr_file_new` and
+  `tinyasr_session_new` require exactly one language code and never guess;
+  automatic detection requires running `tinylid_detect` first and routing to
+  the matching pack. Common pairs such as `en+de`, `en+fr`, `en+ja` or `ru+de`
+  span 2-3 separate packs (`fr-de` omits the English token block; `ja`, `zh`,
+  `ko`, `he`, `ar` are standalone packs).
+- **CPU-only SIMD execution** (ARM NEON/`dotprod`/`i8mm`, no MLX/Core ML or
+  GPU contention with local Gemma 4), live streaming (`Session`) plus
+  full-context second pass (`beam = 4`), punctuation, word timestamps and
+  Aho-Corasick BPE shallow-fusion context biasing (`set_context_phrases`).
+- **Language coverage:** covers 74 of Whisper's 100 codes (omits 29, including
+  `ca`, `eu`, `gl`, `tl`, `sw`, `mt`, `ne`) and adds `ku`, `ky`, `nb`, `or`.
+
+### Dictation benchmark
+
+Compiled `dkaraush/tinyasr` in `--release` and ran `en-ru-uk.tzf` (`31.85 MiB`
+gz) + `tinylid.bin` (`3.70 MiB` gz) + `silero_vad.onnx` (`1.85 MiB` gz) on the
+exact same pinned 100-clip FLEURS/Podlodka corpus (`audioSha256` verified 100%
+identical to October 22 and November 15) plus the 8-clip synthetic Victor
+glossary set, full-context file mode (`beam = 4`), automatic language selection
+via `tinylid_detect` restricted to `en,ru`. Wall-clock latency is omitted
+because the host carried heavy background CPU load (`vm.loadavg` `660-1014`)
+during the run; upstream reports ~120-155x realtime on Apple Silicon (M5 Pro,
+4 threads).
+
+| Arm | Download | Peak footprint | Russian reading | English reading | Russian podcast | Podcast Latin terms | Victor glossary (16) | Empty of 100 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `Qwen3-ASR 1.7B` 8-bit (Nov 15 ref., plain / glossary) | 2.47 GB | 3.89 GB | 2.64 / 2.37 | 3.83 / 3.94 | 7.98 / 8.24 | 6 / 16 (oracle 11 / 16) | 1 / 16 (glossary 10 / 16) | 0 |
+| `Fluid Speech Pro` 8-bit (Nov 15 ref., verbatim) | 0.75 GB | 1.55 GB | 4.22 | 5.26 | 7.12 | 11 / 16 | 2 / 16 | 0 |
+| `Whisper large-v3-turbo` Core ML (Oct 20 ref.) | 0.63 GB | - | 5.41 | 7.01 | 7.98 | - | - | 0 |
+| `TinyASR en-ru-uk` (`auto` via `tinylid`) | 37.4 MiB | 0.23 GB | 2.90 | 9.64 | 9.79 | 9 / 16 | 1 / 16 | 0 |
+| `TinyASR en-ru-uk` + 8-term Victor glossary (28 clips) | 37.4 MiB | 0.22 GB | - | - | 9.96 | 9 / 16 | 6 / 16 | 0 |
+| `TinyASR en-ru-uk` + clip oracle terms (28 clips) | 37.4 MiB | 0.22 GB | - | - | 9.53 | 12 / 16 | 6 / 16 | 0 |
+
+Peak footprint for TinyASR is macOS `/usr/bin/time -l` `peak memory footprint`
+(`maxRSS` `186 MB`); Qwen and Fluid peaks are MLX process allocations from
+November 15.
+
+- **`tinylid` accuracy:** `108/108` (`100%`) across all scored FLEURS, Podlodka
+  and Victor glossary clips when restricted to `en,ru`.
+- **Russian reading (`2.90%` WER):** nearly matched `Qwen3-ASR 1.7B` (`2.64%`)
+  and beat `Fluid Speech Pro` (`4.22%`) and `Whisper large-v3-turbo` (`5.41%`).
+  Punctuation occasionally split single sentences mid-clause, and two clips
+  dropped an opening word (`ru_ru-1794` `"Цивилизация"`, `ru_ru-1900` `"В"`,
+  consistent with upstream beam-search drops reported in `dkaraush/tinyasr#135`).
+- **English reading (`9.64%` WER):** trailed all three shipping models
+  (`Qwen 3.83%`, `Fluid 5.26%`, `Turbo 7.01%`), corrupting both proper nouns
+  and ordinary phrases (`"right"` -> `"ripe"`, `"Solar System"` -> `"soul is
+  just"`, `"deep holes"` -> `"depoles"`, `"Casablanca"` -> `"Kasabanka"`).
+  Upstream `benchmark.html` shows the same gap on English (`LibriSpeech other`
+  `8.30%` vs Parakeet v3 `3.47%` / Turbo `3.63%`) and Western European
+  languages (`de`, `fr`, `es`, `it`, `pt`, `nl` trailing by `1.5-4.5` pp WER).
+- **Conversational Russian (`9.79%` WER on Podlodka):** trailed all three
+  shipping models (`Fluid 7.12%`, `Qwen 7.98%`, `Turbo 7.98%`), matching
+  upstream `GOLOS crowd` (`16.69%` vs Parakeet v3 `3.08%` / Turbo `13.97%`).
+  Because `en-ru-uk` keeps the English token block open for Russian, Latin
+  technical terms still came through (`9/16` plain, `12/16` with oracle terms).
+- **Context biasing (`set_context_phrases`):** raised Victor glossary exact
+  matches from `1/16` to `6/16` (rescuing `Claude Code`, `Antigravity` in both
+  Russian and English, `rota` and `Whisperkit`) vs `Fluid Speech Pro`'s `2/16`,
+  but trailed `Qwen3-ASR + glossary` (`10/16`) on unfamiliar or transliterated
+  names (`Veedma`, `Wiltodelta`, `Veryfi`, `Qwen3-ASR`). Upstream
+  `dkaraush/tinyasr#134` also tracks context biasing failing on some
+  non-English languages in multi-language packs (observed on `it` in
+  `en-es-it-pt`), and `#127` tracks unbounded open-region memory growth in live
+  sessions when VAD triggers without emitted words.
+- **Where TinyASR beats `Whisper large-v3-turbo`:** upstream `benchmark.html`
+  shows large gains on several non-European and lower-resource languages absent
+  from Fluid Speech Pro (`ar` `5.0%` vs `10.1%`, `hi` `10.4%` vs `30.3%`,
+  `he` `20.3%` vs `28.5%`, `vi` `6.8%` vs `9.5%`, `cs` `7.5%` vs `11.6%`,
+  `uk` CV17 `8.6%` vs `13.4%`, plus Turkic and Caucasian languages).
+
+### Fit for Translate Like Me
+
+Not adopted as a replacement for `Fluid Speech Pro`, `Whisper large-v3-turbo`
+or `Qwen3-ASR 1.7B`: on Apple Silicon Macs the ~37 MiB / 230 MB footprint does
+not justify the quality regression on English and conversational Russian, nor
+the UX and caching complexity of dynamically downloading and routing across 38
+separate language packs. Worth revisiting only as an optional engine if live
+streaming during hold, an ultra-lightweight 8 GB / instant-onboarding preset,
+or stronger non-European accuracy beyond Whisper Turbo becomes a product
+priority.
