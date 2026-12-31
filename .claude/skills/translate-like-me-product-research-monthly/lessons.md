@@ -57,3 +57,19 @@ cue: "command not found: cargo" when printing the app's pins and prompts
 lesson: prepend /opt/homebrew/opt/rustup/bin to PATH before the cargo command.
 evidence: the first sweep command failed with exit 127 and ran after the prefix.
 confidence: high, reproduced and fixed in this fire.
+
+## 2026-12-31T05:24Z — follow-up
+
+id: speech-long-clips
+cue: a speech candidate decodes in windows shorter than the 30 seconds the app uses
+lesson: measure recordings longer than the window as a separate group, and read the differing words; short clips hide fragments and repeats where windows meet.
+evidence: the Core ML build of Fluid Speech Pro tied on 525 mostly short clips, then lost on 34 English clips over 15 seconds (8.76% against 6.75%, p 0.006) with output such as "the ph photographer".
+confidence: high, both FluidAudio and the publisher's fork show it.
+
+## 2026-12-31T05:24Z — follow-up
+
+id: count-neural-footprint
+cue: a Core ML model card reports very low memory
+lesson: add ri_lifetime_max_neural_footprint to the process footprint; cards usually omit it.
+evidence: a Qwen3-ASR build documented at 143-190 MB used 4.9 GB on the Neural Engine.
+confidence: high, the same value on every run.

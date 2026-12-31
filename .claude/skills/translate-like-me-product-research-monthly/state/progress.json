@@ -253,9 +253,9 @@
       "reason": "Russian conversational WER 22.44 on its own card, and no Mac build."
     },
     "FluidVoice-Labs/fluid-speech-pro-coreml": {
-      "verdict": "include",
+      "verdict": "rejected",
       "date": "2026-12-30",
-      "reason": "Same weights as the shipping MLX build, no significant accuracy difference on 525 clips in 8 languages, peak memory 0.79 GB against 1.27-1.37 GB on 30-second clips."
+      "reason": "Built into the app and measured there: 0.86 GB peak against 2.57 GB, but significantly worse on English recordings over 15 seconds (8.76% against 6.75%, p 0.006), with word fragments where its 15-second windows meet; the publisher's FluidAudio fork still leaves some."
     },
     "BuilderHelm/Cadence-Masubi-V2-Multilingual-CoreML": {
       "verdict": "rejected",
@@ -276,6 +276,31 @@
       "verdict": "rejected",
       "date": "2026-12-30",
       "reason": "Ties Fluid Speech Pro on 525 clips in 8 languages with a larger download (0.76 GB)."
+    },
+    "raymondchins/qwen3-asr-1.7b-coreml-ane": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Same accuracy as the shipping MLX build, slower (1.38-4.33 s against 1.02-2.84 s) and only 16% less peak memory once the Neural Engine is counted (5.29 GB against 6.31 GB)."
+    },
+    "mlboydaisuke/gemma-4-E2B-coreml": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Median 1.94 s per case against 0.49 s for the shipping MLX build, about the same memory, 2048-token context."
+    },
+    "okayuji/gemma-4-12b-it-coreml-128k": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Screened: needs macOS 26 and about 12 GB of memory, and runs on the GPU like the shipping build."
+    },
+    "Xylolabs/gemma-4-12B-it-CoreML": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Screened: 13.1 GB to download against about 7 GB."
+    },
+    "mlx-community/whisper-large-v3-turbo-asr-4bit": {
+      "verdict": "include",
+      "date": "2026-12-30",
+      "reason": "Against the shipping Core ML build of the same model: significantly better on the Russian podcast (7.47% against 9.36%, p 0.0075), not significantly worse in any of 13 groups, 463 MB against 627 MB to download."
     }
   },
   "runs": [
@@ -287,6 +312,11 @@
     {
       "fire_ts": "2026-12-31T01:19Z",
       "outcome": "Measured six candidates; no inclusion, one watch.",
+      "failures": {}
+    },
+    {
+      "fire_ts": "2026-12-31T05:24Z",
+      "outcome": "Follow-up at Victor's request: measured the shipping models on MLX and Core ML; withdrew the Core ML build of Fluid Speech Pro, proposed Whisper turbo on MLX.",
       "failures": {}
     }
   ]

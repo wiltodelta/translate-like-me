@@ -1,12 +1,24 @@
 {
   "items": {
     "fluid-speech-pro-coreml": {
-      "status": "pending",
+      "status": "resolved",
       "summary": "Fluid Speech Pro can run from its official Core ML build with the same accuracy and about 40% less peak memory than the MLX build.",
-      "action": "Replace the MLX build of Fluid Speech Pro with FluidVoice-Labs/fluid-speech-pro-coreml through FluidAudio, or keep MLX.",
+      "action": "None.",
       "source": ".claude/translate-like-me-product-research-monthly.md, 2026-12-30, Дополнение",
       "first_seen_at": "2026-12-31T03:07Z",
-      "updated_at": "2026-12-31T03:07Z",
+      "updated_at": "2026-12-31T05:24Z",
+      "question_asked_at": "2026-12-31T03:08Z",
+      "question_source": "Claude Code session, AskUserQuestion",
+      "resolution": "Victor approved it; the build failed the inclusion rule when measured in the app (worse on English over 15 seconds), so nothing was merged.",
+      "resolved_at": "2026-12-31T05:24Z"
+    },
+    "whisper-turbo-mlx": {
+      "status": "pending",
+      "summary": "Whisper large-v3-turbo can run from a 4-bit MLX build that is more accurate on the Russian podcast and 26% smaller to download than the shipping Core ML build.",
+      "action": "Ask Victor whether to build it into the app and measure it there.",
+      "source": ".claude/translate-like-me-product-research-monthly.md, 2026-12-30, MLX и Core ML",
+      "first_seen_at": "2026-12-31T05:24Z",
+      "updated_at": "2026-12-31T05:24Z",
       "question_asked_at": null,
       "question_source": null,
       "resolution": null,
