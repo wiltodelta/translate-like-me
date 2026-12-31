@@ -44,6 +44,7 @@ actor DictationEngine: DictationRecognizing {
     private let destinationContext: @Sendable () async -> String
     private let vocabulary: @Sendable () -> DictationVocabulary
     private let corrections: @Sendable () -> [String: String]
+    private let saveTrace: @Sendable (DictationTrace, URL) -> Void
 
     init(
         directory: URL? = nil,
@@ -55,7 +56,8 @@ actor DictationEngine: DictationRecognizing {
         availableStorage: (@Sendable (URL) throws -> Int64)? = nil,
         destinationContext: @escaping @Sendable () async -> String = { "" },
         vocabulary: @escaping @Sendable () -> DictationVocabulary = { .empty },
-        corrections: @escaping @Sendable () -> [String: String] = { [:] }
+        corrections: @escaping @Sendable () -> [String: String] = { [:] },
+        saveTrace: @escaping @Sendable (DictationTrace, URL) -> Void = { _, _ in }
     ) {
         self.directory = directory
         self.waitForFiles = waitForFiles
@@ -65,6 +67,7 @@ actor DictationEngine: DictationRecognizing {
         self.destinationContext = destinationContext
         self.vocabulary = vocabulary
         self.corrections = corrections
+        self.saveTrace = saveTrace
     }
 
     private enum Runtime {
@@ -201,17 +204,25 @@ actor DictationEngine: DictationRecognizing {
         guard let runtime, let speechDetector else { throw DictationError.notReady }
         working = true
         defer { working = false }
+        var trace = DictationTrace(model: runtime.model.rawValue)
+        defer { saveTrace(trace, audio) }
         let rawSamples = try loadAudio(audio)
         guard let normalizedSamples = try Self.validateAndNormalize(rawSamples) else {
+            trace.outcome = .silent
             return DictationResult(recognized: "", text: "")
         }
         let activeVocabulary = vocabulary()
+        trace.vocabulary = activeVocabulary.rawSource
         let contextTask = runtime.isQwen ? Task.detached { [destinationContext] in await destinationContext() } : nil
         defer { contextTask?.cancel() }
         guard let speech = try speechDetector.detectSpeech(in: normalizedSamples) else {
             recognitionLog.notice("Dictation decoding skipped: speech detector rejected the audio")
+            trace.outcome = .noSpeech
             return DictationResult(recognized: "", text: "")
         }
+        trace.speechStart = speech.bounds.lowerBound
+        trace.speechEnd = speech.bounds.upperBound
+        trace.activeSamples = speech.activeSamples
         let trimmed = Self.trimAndPad(
             normalizedSamples,
             bounds: speech.bounds,
@@ -219,18 +230,32 @@ actor DictationEngine: DictationRecognizing {
             isQwen: runtime.isQwen
         )
         try Task.checkCancellation()
-        let text = try await recognize(
+        let recognition = try await recognize(
             trimmed.samples,
             runtime: runtime,
             isShortUtterance: trimmed.isShort,
             contextTask: contextTask,
             vocabulary: activeVocabulary
         )
-        return DictationCorrections.result(for: text, activeSamples: speech.activeSamples, corrections: corrections)
+        let result = DictationCorrections.result(
+            for: recognition.text, activeSamples: speech.activeSamples, corrections: corrections
+        )
+        trace.languages = recognition.languages
+        trace.raw = recognition.raw
+        trace.outcome = .recognized
+        trace.recognized = result.recognized
+        trace.text = result.text
+        return result
     }
 
     private struct FinalizeReply: Decodable {
         let cleaned: String
+        let text: String
+    }
+
+    private struct Recognition {
+        let languages: [String]
+        let raw: [String]
         let text: String
     }
 
@@ -240,9 +265,10 @@ actor DictationEngine: DictationRecognizing {
         isShortUtterance: Bool,
         contextTask: Task<String, Never>?,
         vocabulary: DictationVocabulary
-    ) async throws -> String {
-        let preference = DictationLanguagePreference(identifiers: await languageIdentifiers())
-        let rawParams: [String: Any]
+    ) async throws -> Recognition {
+        let languages = await languageIdentifiers()
+        let preference = DictationLanguagePreference(identifiers: languages)
+        let raw: [String]
         switch runtime {
         case .qwen(let qwen):
             let context = await contextTask?.value ?? ""
@@ -250,23 +276,17 @@ actor DictationEngine: DictationRecognizing {
             recognitionLog.notice(
                 "Dictation Qwen decoding started: contextual=\(hasContext), short=\(isShortUtterance)"
             )
-            let raw = try await qwen.transcribe(
+            raw = [try await qwen.transcribe(
                 samples, preference: preference, context: context,
                 vocabulary: vocabulary, isShortUtterance: isShortUtterance
-            )
-            try Task.checkCancellation()
-            rawParams = ["op": "finalize", "raw": raw, "vocabulary": vocabulary.rawSource]
+            )]
         case .fluidSpeech(let fluid):
             recognitionLog.notice("Dictation Fluid Speech decoding started")
-            let raw = try await fluid.transcribe(samples)
-            try Task.checkCancellation()
-            rawParams = ["op": "finalize", "raw": raw, "vocabulary": vocabulary.rawSource]
+            raw = [try await fluid.transcribe(samples)]
         case .whisper(let whisper):
             recognitionLog.notice("Dictation Whisper decoding started: glossary=\(!vocabulary.glossaryPrompt.isEmpty)")
-            let chunks = try await whisper.transcribe(samples, preference: preference, vocabulary: vocabulary,
-                                                      isShortUtterance: isShortUtterance)
-            try Task.checkCancellation()
-            rawParams = ["op": "finalize", "chunks": chunks, "vocabulary": vocabulary.rawSource]
+            raw = try await whisper.transcribe(samples, preference: preference, vocabulary: vocabulary,
+                                               isShortUtterance: isShortUtterance)
         case .whisperCoreML(let kit):
             let decoder = (kit.textDecoder as? DictationWhisperLanguage)?.base ?? (kit.textDecoder as? TextDecoder)
             guard let decoder else { throw DictationError.notReady }
@@ -279,12 +299,13 @@ actor DictationEngine: DictationRecognizing {
                 skipSpecialTokens: true, promptTokens: promptTokens
             )
             recognitionLog.notice("Dictation Whisper decoding started: glossary=\(promptTokens != nil)")
-            let results = try await kit.transcribe(audioArray: samples, decodeOptions: options)
-            try Task.checkCancellation()
-            rawParams = ["op": "finalize", "chunks": results.map(\.text), "vocabulary": vocabulary.rawSource]
+            raw = try await kit.transcribe(audioArray: samples, decodeOptions: options).map(\.text)
         }
-        let reply: FinalizeReply = try FFIBridge.callDict("dictation.pipeline", rawParams)
-        return reply.text
+        try Task.checkCancellation()
+        let reply: FinalizeReply = try FFIBridge.callDict("dictation.pipeline", [
+            "op": "finalize", "chunks": raw, "vocabulary": vocabulary.rawSource
+        ])
+        return Recognition(languages: languages, raw: raw, text: reply.text)
     }
 }
 

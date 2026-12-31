@@ -285,6 +285,12 @@ contract, isolation boundaries and compatibility checks.
   speech detector and the tokenizer; recognition uses the local cache. Temporary
   audio is deleted after recognition or cancellation, and only the last text
   result stays in memory.
+- A hidden diagnostic switch, off by default, keeps each dictation's recording
+  and recognized text on your Mac until you delete them:
+  `defaults write com.wiltodelta.translatelikeme dictationDebug -bool YES`
+  saves them in
+  `~/Library/Application Support/com.wiltodelta.translatelikeme/DictationDebug`,
+  and `-bool NO` stops it.
 - The text you translate and the pair's writing style go to the engine you
   picked and nowhere else: Anthropic (Claude), OpenAI (ChatGPT), xAI (Grok), or
   Google (Gemini), through its official CLI. With the local model they never

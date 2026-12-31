@@ -67,7 +67,7 @@ final class DictationController {
                       waitForFiles: { await DictationModelDownloads.shared.waitUntilIdle() },
                       destinationContext: { await DictationContext.live() },
                       vocabulary: { DictationVocabulary.cached(for: Settings.dictationVocabulary) },
-                      corrections: { DictationCorrections.saved }
+                      corrections: { DictationCorrections.saved }, saveTrace: DictationTrace.saveIfEnabled
                   ),
                   recorder: DictationRecorder(),
                   interaction: .live, results: .shared, releaseTail: Self.liveReleaseTail,

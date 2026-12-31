@@ -139,7 +139,10 @@ Compute-policy findings and the reproducible synthetic benchmark:
   another recording must wait for the previous operation to finish unwinding.
 - Capture holds `TranslationActivity` through delivery. The recorder owns only
   its current temporary WAV and deletes it on completion/cancel. Never log audio
-  or transcripts. Keep the model resident until memory pressure or disabling;
+  or transcripts. The one exception that keeps them on disk is the hidden `dictationDebug` default
+  (off; `DictationTrace`, saved to `Application Support/<bundle id>/DictationDebug`): the
+  untouched WAV beside a JSON with the speech bounds, the raw model text and the text after each step.
+  Keep the model resident until memory pressure or disabling;
   release after active work. Clear the actor's model reference before an await so
   a new request cannot take a model being unloaded. Await any queued release
   before preparing the next session. Enqueue capture on press; the press reads
