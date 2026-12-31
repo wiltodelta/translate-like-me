@@ -69,13 +69,15 @@ actor DictationEngine: DictationRecognizing {
 
     private enum Runtime {
         case fluidSpeech(DictationFluidSpeech)
-        case whisper(DictationModel, WhisperKit)
+        case whisper(DictationWhisper)
+        // An installation from before Whisper moved to MLX, until its update is active.
+        case whisperCoreML(WhisperKit)
         case qwen(DictationQwen)
 
         var model: DictationModel {
             switch self {
             case .fluidSpeech: .fluidSpeechPro
-            case .whisper(let model, _): model
+            case .whisper, .whisperCoreML: .turbo
             case .qwen: .qwen3ASR
             }
         }
@@ -132,6 +134,11 @@ actor DictationEngine: DictationRecognizing {
             loaded = .qwen(try await DictationQwen(root: folder))
         case .turbo:
             guard let tokenizer else { throw DictationError.notReady }
+            let coreML = folder.appendingPathComponent("AudioEncoder.mlmodelc")
+            guard FileManager.default.fileExists(atPath: coreML.path) else {
+                loaded = .whisper(try await DictationWhisper(root: folder, tokenizer: tokenizer))
+                break
+            }
             let kit = try await WhisperKit(WhisperKitConfig(
                 modelFolder: folder.path,
                 tokenizerFolder: tokenizer,
@@ -141,7 +148,7 @@ actor DictationEngine: DictationRecognizing {
                 ),
                 verbose: false, logLevel: .none, prewarm: false, load: true, download: false
             ))
-            loaded = .whisper(model, kit)
+            loaded = .whisperCoreML(kit)
         }
         do { try Task.checkCancellation() } catch {
             await unload(loaded)
@@ -254,7 +261,13 @@ actor DictationEngine: DictationRecognizing {
             let raw = try await fluid.transcribe(samples)
             try Task.checkCancellation()
             rawParams = ["op": "finalize", "raw": raw, "vocabulary": vocabulary.rawSource]
-        case .whisper(_, let kit):
+        case .whisper(let whisper):
+            recognitionLog.notice("Dictation Whisper decoding started: glossary=\(!vocabulary.glossaryPrompt.isEmpty)")
+            let chunks = try await whisper.transcribe(samples, preference: preference, vocabulary: vocabulary,
+                                                      isShortUtterance: isShortUtterance)
+            try Task.checkCancellation()
+            rawParams = ["op": "finalize", "chunks": chunks, "vocabulary": vocabulary.rawSource]
+        case .whisperCoreML(let kit):
             let decoder = (kit.textDecoder as? DictationWhisperLanguage)?.base ?? (kit.textDecoder as? TextDecoder)
             guard let decoder else { throw DictationError.notReady }
             kit.textDecoder = DictationWhisperLanguage(
@@ -285,14 +298,6 @@ extension DictationEngine {
         return ModelDownloadConfig(
             modelRepo: info?.detectorRepository ?? "FluidInference/silero-vad-coreml",
             revision: info?.detectorRevision ?? "b419383c55c110e2c9271fa6ee0ea83d03c70d96"
-        )
-    }
-
-    static var modelSource: ModelDownloadConfig {
-        let info = DictationModel.turbo.staticInfo
-        return ModelDownloadConfig(
-            modelRepo: info?.repository ?? "argmaxinc/whisperkit-coreml",
-            revision: info?.revision ?? ""
         )
     }
 
@@ -355,7 +360,8 @@ extension DictationEngine {
     private func unload(_ target: Runtime?) async {
         switch target {
         case .fluidSpeech(let fluid): await fluid.unload()
-        case .whisper(_, let kit): await kit.unloadModels()
+        case .whisper(let whisper): await whisper.unload()
+        case .whisperCoreML(let kit): await kit.unloadModels()
         case .qwen(let qwen): await qwen.unload()
         case nil: break
         }

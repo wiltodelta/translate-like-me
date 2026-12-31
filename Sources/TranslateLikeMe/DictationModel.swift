@@ -9,7 +9,6 @@ struct DictationModelInfoDTO: Decodable, Sendable {
     let title: String
     let repository: String
     let revision: String
-    let variant: String
     let requiredFiles: [String]
     let isDownloaded: Bool
     let root: String
@@ -44,16 +43,9 @@ enum DictationModel: String, CaseIterable, Codable, Identifiable, Sendable {
         case .fluidSpeechPro:
             String(localized: "Fast dictation in 25 European languages. About 751 MB to download.")
         case .turbo:
-            String(localized: "For everyday dictation. About 627 MB to download.")
+            String(localized: "For everyday dictation. About 463 MB to download.")
         case .qwen3ASR:
             String(localized: "Supports 30 languages. About 2.5 GB to download.")
-        }
-    }
-
-    var variant: String {
-        switch self {
-        case .fluidSpeechPro, .qwen3ASR: ""
-        case .turbo: "openai_whisper-large-v3-v20240930_626MB"
         }
     }
 

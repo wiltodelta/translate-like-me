@@ -19,7 +19,8 @@ Collections 1.7 supports Swift 6.2.4+ through its versioned
 CI selects the newest installed Xcode in [the build workflow](../.github/workflows/build.yml).
 `build.sh` includes the WhisperKit, Whisper, Silero, Qwen, and Fluid Speech Pro
 license notices. FluidAudio is no longer included in the app.
-Fluid Speech Pro and Qwen run through MLX Audio Swift and MLX Swift. CMake builds the pinned MLX
+Fluid Speech Pro and Qwen run through MLX Audio Swift and MLX Swift, Whisper through
+MLX Swift. CMake builds the pinned MLX
 Metal kernels (`scripts/build-mlx-metallib.sh`), using the app's macOS minimum;
 `build.sh` embeds them before signing. Kernel build output is keyed by source
 revision, SDK and deployment target. The build also copies materialized resource

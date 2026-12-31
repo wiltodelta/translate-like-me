@@ -1,8 +1,6 @@
 //! Prints the shipping model pins and the app's own prompts for the synthetic
 //! text cases, so `scripts/product-research/` measures what the app runs.
 
-use std::path::Path;
-
 use serde_json::{Value, json};
 use tlm_core::languages::LanguagePair;
 use tlm_core::models::dictation_model::DictationModel;
@@ -77,17 +75,7 @@ fn main() {
         })
         .collect();
     for model in DictationModel::ALL {
-        let files: Vec<_> = model
-            .required_files()
-            .into_iter()
-            .map(|file| {
-                Path::new(model.variant())
-                    .join(file)
-                    .to_string_lossy()
-                    .into_owned()
-            })
-            .collect();
-        pins.push(pin(model.repository(), model.revision(), &files));
+        pins.push(pin(model.repository(), model.revision(), &model.required_files()));
         if let Some(tokenizer) = model.tokenizer() {
             let files: Vec<_> = tokenizer.files.iter().map(|(name, _)| (*name).into()).collect();
             pins.push(pin(tokenizer.repository, tokenizer.revision, &files));

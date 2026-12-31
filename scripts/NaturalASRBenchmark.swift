@@ -64,7 +64,7 @@ struct NaturalASRBenchmark {
             }
             guard let tokenizer = model.tokenizer else { throw DictationError.notReady }
             kit = try await WhisperKit(WhisperKitConfig(
-                modelFolder: cache.appendingPathComponent("models/argmaxinc/whisperkit-coreml/" + model.variant).path,
+                modelFolder: cache.appendingPathComponent(DictationBenchmark.coreMLWhisperFolder).path,
                 tokenizerFolder: cache.appendingPathComponent("models/" + tokenizer.repository),
                 computeOptions: ModelComputeOptions(audioEncoderCompute: .cpuAndNeuralEngine,
                     textDecoderCompute: .cpuAndNeuralEngine), verbose: false, logLevel: .none,

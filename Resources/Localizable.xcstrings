@@ -6347,60 +6347,60 @@
         }
       }
     },
-    "For everyday dictation. About 627 MB to download." : {
+    "For everyday dictation. About 463 MB to download." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Für alltägliches Diktieren. Etwa 627 MB Download."
+            "value" : "Für alltägliches Diktieren. Etwa 463 MB Download."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Para el dictado diario. Unos 627 MB de descarga."
+            "value" : "Para el dictado diario. Unos 463 MB de descarga."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pour la dictée au quotidien. Environ 627 Mo à télécharger."
+            "value" : "Pour la dictée au quotidien. Environ 463 Mo à télécharger."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Per la dettatura di tutti i giorni. Download di circa 627 MB."
+            "value" : "Per la dettatura di tutti i giorni. Download di circa 463 MB."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "日常の音声入力向けです。ダウンロードは約627 MBです。"
+            "value" : "日常の音声入力向けです。ダウンロードは約463 MBです。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "일상적인 받아쓰기용. 다운로드 크기 약 627MB."
+            "value" : "일상적인 받아쓰기용. 다운로드 크기 약 463MB."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Para o ditado do dia a dia. Cerca de 627 MB para baixar."
+            "value" : "Para o ditado do dia a dia. Cerca de 463 MB para baixar."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для повседневной диктовки. Загрузка около 627 МБ."
+            "value" : "Для повседневной диктовки. Загрузка около 463 МБ."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "适合日常听写。需下载约 627 MB。"
+            "value" : "适合日常听写。需下载约 463 MB。"
           }
         }
       }

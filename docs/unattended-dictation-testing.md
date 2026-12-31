@@ -59,7 +59,7 @@ generated audio and captured WAVs on success, failure, timeout or interruption.
 Subprocess deadlines kill the entire owned process group. Ordinary `swift test`
 skips this opt-in check.
 The recognition subprocess has a 600-second deadline including model
-preparation. Turbo uses CPU/Neural Engine; first-use specialization in the
+preparation. It was set for Turbo on Core ML, whose first-use specialization in the
 XCTest host can exceed the previous 180-second budget even when a separate
 CLI benchmark already prepared the same model cache.
 

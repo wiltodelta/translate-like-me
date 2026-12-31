@@ -128,17 +128,10 @@ impl DictationModel {
         }
     }
 
-    pub const fn variant(self) -> &'static str {
-        match self {
-            Self::FluidSpeechPro | Self::Qwen3Asr => "",
-            Self::Turbo => "openai_whisper-large-v3-v20240930_626MB",
-        }
-    }
-
     pub const fn repository(self) -> &'static str {
         match self {
             Self::FluidSpeechPro => "FluidVoice-Labs/fluid-speech-pro-mlx",
-            Self::Turbo => "argmaxinc/whisperkit-coreml",
+            Self::Turbo => "mlx-community/whisper-large-v3-turbo-4bit",
             Self::Qwen3Asr => "mlx-community/Qwen3-ASR-1.7B-8bit",
         }
     }
@@ -146,7 +139,7 @@ impl DictationModel {
     pub const fn revision(self) -> &'static str {
         match self {
             Self::FluidSpeechPro => "aeb1d4e43487586b15d86c0a1dd4511e1cf6b7a0",
-            Self::Turbo => "0f63a7800b00dd0226abd051b906c246e1907482",
+            Self::Turbo => "0f058d38170d183f9fdee07908f5b515d91793a8",
             Self::Qwen3Asr => "a8379a2e2f9e313c9292cdf1af4055ab56d50d55",
         }
     }
@@ -161,14 +154,7 @@ impl DictationModel {
                 "merges.txt".into(),
                 "tokenizer_config.json".into(),
             ],
-            Self::Turbo => ["MelSpectrogram", "AudioEncoder", "TextDecoder"]
-                .into_iter()
-                .flat_map(|comp| {
-                    COREML_PARTS
-                        .into_iter()
-                        .map(move |part| format!("{comp}.mlmodelc/{part}"))
-                })
-                .collect(),
+            Self::Turbo => vec!["config.json".into(), "model.safetensors".into()],
         }
     }
 

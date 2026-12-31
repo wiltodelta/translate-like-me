@@ -19,16 +19,11 @@ pub struct SpeechPaths {
 }
 
 impl SpeechPaths {
-    fn from_catalog(model: DictationModel, paths: (PathBuf, Option<PathBuf>, PathBuf)) -> Self {
+    fn from_catalog(paths: (PathBuf, Option<PathBuf>, PathBuf)) -> Self {
         let (root, tokenizer, detector) = paths;
-        let folder = if model.variant().is_empty() {
-            root.clone()
-        } else {
-            root.join(model.variant())
-        };
         Self {
+            folder: root.clone(),
             root,
-            folder,
             tokenizer,
             detector,
         }
@@ -76,6 +71,22 @@ impl Component {
         }
     }
 
+    /// Where a model lived before it moved to another repository. An installation
+    /// there keeps working until the new files are verified and active.
+    fn previous(model: DictationModel) -> Option<Self> {
+        (model == DictationModel::Turbo).then(|| {
+            Self::from_catalog(
+                "argmaxinc/whisperkit-coreml",
+                "0f63a7800b00dd0226abd051b906c246e1907482",
+                "openai_whisper-large-v3-v20240930_626MB",
+                ["MelSpectrogram", "AudioEncoder", "TextDecoder"]
+                    .into_iter()
+                    .flat_map(|part| COREML_PARTS.map(|file| format!("{part}.mlmodelc/{file}")))
+                    .collect(),
+            )
+        })
+    }
+
     fn read_cached_revision(mut self, base: &Path) -> Option<Self> {
         let snapshot = self.snapshot(base);
         if !snapshot.is_complete() {
@@ -108,12 +119,7 @@ struct SpeechManifest {
 impl SpeechManifest {
     fn desired(model: DictationModel) -> Self {
         Self {
-            model: Component::from_catalog(
-                model.repository(),
-                model.revision(),
-                model.variant(),
-                model.required_files(),
-            ),
+            model: Component::from_catalog(model.repository(), model.revision(), "", model.required_files()),
             tokenizer: model.tokenizer().map(|tok| {
                 Component::from_catalog(
                     tok.repository,
@@ -132,13 +138,16 @@ impl SpeechManifest {
     }
 
     fn legacy(model: DictationModel, base: &Path) -> Option<Self> {
+        let previous = Component::previous(model);
         let Self {
             model,
             tokenizer,
             detector,
         } = Self::desired(model);
         Some(Self {
-            model: model.read_cached_revision(base)?,
+            model: model
+                .read_cached_revision(base)
+                .or_else(|| previous?.read_cached_revision(base))?,
             tokenizer: match tokenizer {
                 Some(tok) => Some(tok.read_cached_revision(base)?),
                 None => None,
@@ -242,20 +251,29 @@ impl DictationModelFiles {
     }
 
     pub(super) fn remove_legacy_files(&self, model: DictationModel) -> Result<(), String> {
-        let manifest = self
-            .recorded_legacy_manifest(model)
-            .unwrap_or_else(|| SpeechManifest::desired(model));
-        let model_snapshot = manifest.model.snapshot(&self.base);
-        let mut targets = vec![model_snapshot.folder()];
-        if !manifest.model.variant.is_empty() {
-            targets.push(
-                model_snapshot
-                    .root
-                    .join(".cache/huggingface/download")
-                    .join(manifest.model.variant),
-            );
+        let desired = SpeechManifest::desired(model);
+        let recorded = self.recorded_legacy_manifest(model);
+        let mut targets = Vec::new();
+        for component in [
+            recorded.map(|manifest| manifest.model),
+            Some(desired.model),
+            Component::previous(model),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let snapshot = component.snapshot(&self.base);
+            targets.push(snapshot.folder());
+            if !component.variant.is_empty() {
+                targets.push(
+                    snapshot
+                        .root
+                        .join(".cache/huggingface/download")
+                        .join(component.variant),
+                );
+            }
         }
-        if let Some(tokenizer) = manifest.tokenizer {
+        if let Some(tokenizer) = desired.tokenizer {
             targets.push(tokenizer.snapshot(&self.base).folder());
         }
         for target in targets {
@@ -311,7 +329,7 @@ impl DictationModelFiles {
         let paths = staged.prepare_all(model, true, available_bytes, hub, cancel, progress)?;
         fs::write(staged.base.join("verified"), key)
             .map_err(|error| DictationPrepareError::DownloadFailed(error.to_string()))?;
-        Ok(SpeechPaths::from_catalog(model, paths))
+        Ok(SpeechPaths::from_catalog(paths))
     }
 
     pub fn activate_update(&self, model: DictationModel) -> Result<(), String> {
@@ -355,7 +373,7 @@ impl DictationModelFiles {
             if download && active.key() == SpeechManifest::desired(model).key() {
                 return Self::new(base)
                     .prepare_all(model, true, available_bytes, hub, cancel, progress)
-                    .map(|paths| SpeechPaths::from_catalog(model, paths));
+                    .map(SpeechPaths::from_catalog);
             }
             let paths = active.checked(&base, cancel)?;
             progress(1.0);
@@ -370,95 +388,10 @@ impl DictationModelFiles {
         }
         let paths = self.prepare_all(model, download, available_bytes, hub, cancel, progress)?;
         self.record_legacy_manifest(model);
-        Ok(SpeechPaths::from_catalog(model, paths))
+        Ok(SpeechPaths::from_catalog(paths))
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::models::snapshot::hash_file_git_blob_sha1;
-
-    struct Fixture(PathBuf);
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
-    fn place(component: &Component, base: &Path) {
-        let snapshot = component.snapshot(base);
-        for required in &component.required {
-            let relative = Path::new(&component.variant).join(required);
-            let path = snapshot.root.join(&relative);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(&path, b"verified fixture").unwrap();
-            let meta = snapshot
-                .root
-                .join(".cache/huggingface/download")
-                .join(format!("{}.metadata", relative.display()));
-            fs::create_dir_all(meta.parent().unwrap()).unwrap();
-            let hash = hash_file_git_blob_sha1(&path, 16, None).unwrap();
-            fs::write(meta, format!("{}\n{hash}\n1", component.revision)).unwrap();
-        }
-    }
-
-    #[test]
-    fn keeps_legacy_speech_available_until_activation_and_preserves_neighbors() {
-        let fixture =
-            Fixture(std::env::temp_dir().join(format!("tlm-speech-update-{}", uuid::Uuid::new_v4())));
-        let files = DictationModelFiles::new(fixture.0.clone());
-        let model = DictationModel::Turbo;
-        let mut legacy = SpeechManifest::desired(model);
-        legacy.model.revision = "1".repeat(40);
-        place(&legacy.model, &files.base);
-        place(legacy.tokenizer.as_ref().unwrap(), &files.base);
-        place(&legacy.detector, &files.base);
-        let neighbor = files.root_for(model).join("another-variant");
-        fs::create_dir_all(&neighbor).unwrap();
-
-        let hub = HubClient::default();
-        assert!(files.update_pending(model));
-        assert!(files.activate_update(model).is_err());
-        let old_paths = files
-            .prepare_installed(model, false, None, &hub, None, |_| {})
-            .unwrap();
-        assert_eq!(old_paths, legacy.paths(&files.base));
-
-        let desired = SpeechManifest::desired(model);
-        let stage = files.revision_store(model).directory(&desired.key());
-        place(&desired.model, &stage);
-        place(desired.tokenizer.as_ref().unwrap(), &stage);
-        place(&desired.detector, &stage);
-        assert!(files.activate_update(model).is_err());
-        fs::write(stage.join("verified"), desired.key()).unwrap();
-        files.clean_up_update(model).unwrap();
-        assert_eq!(
-            files
-                .prepare_installed(model, false, None, &hub, None, |_| {})
-                .unwrap(),
-            old_paths
-        );
-
-        files.activate_update(model).unwrap();
-        let reopened = DictationModelFiles::new(fixture.0.clone());
-        assert_eq!(
-            reopened
-                .prepare_installed(model, false, None, &hub, None, |_| {})
-                .unwrap(),
-            desired.paths(&stage)
-        );
-        assert!(!reopened.update_pending(model));
-        reopened.clean_up_update(model).unwrap();
-        assert!(!files.folder_for(model).exists());
-        assert!(!old_paths.tokenizer.unwrap().exists());
-        assert!(
-            old_paths.detector.exists(),
-            "Legacy dictation shares its detector"
-        );
-        assert!(neighbor.exists());
-        reopened.remove(model).unwrap();
-        assert!(!stage.exists());
-        assert!(neighbor.exists());
-    }
-}
+#[path = "dictation_updates_tests.rs"]
+mod tests;

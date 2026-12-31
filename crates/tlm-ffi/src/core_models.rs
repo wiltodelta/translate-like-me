@@ -222,7 +222,6 @@ fn dispatch_inner(method: &str, params: &Value) -> Result<Option<Value>, String>
                 "title": m.title(),
                 "repository": m.repository(),
                 "revision": m.revision(),
-                "variant": m.variant(),
                 "requiredFiles": m.required_files(),
                 "isDownloaded": downloaded,
                 "root": root_str,

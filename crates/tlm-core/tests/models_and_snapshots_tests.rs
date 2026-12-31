@@ -388,9 +388,8 @@ fn dictation_models_language_coverage_and_isolated_removal() {
         }
         let shared = files.detector_root().join("sentinel");
         seed(&shared);
-        let other_variant = files
-            .root_for(DictationModel::Turbo)
-            .join("other-variant/sentinel");
+        let other_variant =
+            local_repo_location(&base, "argmaxinc/whisperkit-coreml").join("other-variant/sentinel");
         seed(&other_variant);
 
         files.remove(removed).unwrap();

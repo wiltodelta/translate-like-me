@@ -55,9 +55,9 @@ The app injects a file-operation wait into its speech engine before a new runtim
 load; isolated engines keep a no-op default. Management cannot start
 during preparation, recording, recognition or cancellation. The selected speech
 model cannot be removed while dictation is enabled; disabling drains its runtime
-release before removing files. Whisper variants share a Hub repository, so
-removal targets only the chosen variant and its tokenizer, preserving every
-neighbor and shared VAD assets.
+release before removing files. Removing Whisper deletes its MLX files, its
+tokenizer and the Core ML variant it replaced, preserving other variants in that
+Core ML repository and shared VAD assets.
 
 `DictationModelFilesTests` uses temporary synthetic files and the SDK's actual
 cache paths to check each model's removal against every neighbor, tokenizer and

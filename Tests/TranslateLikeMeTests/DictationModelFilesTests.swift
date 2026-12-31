@@ -20,7 +20,7 @@ final class DictationModelFilesTests: XCTestCase {
             let shared = ModelDownloader(config: DictationEngine.detectorSource)
                 .localRepoLocation(downloadBase: base).appendingPathComponent("sentinel")
             try seed(shared)
-            let cachedVariant = files.root(for: .turbo).appendingPathComponent("other-variant/sentinel")
+            let cachedVariant = base.appendingPathComponent("models/argmaxinc/whisperkit-coreml/other-variant/sentinel")
             try seed(cachedVariant)
             XCTAssertTrue(FileManager.default.fileExists(atPath: cachedVariant.path))
             XCTAssertTrue(FileManager.default.fileExists(atPath: files.folder(for: removed).path))

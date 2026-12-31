@@ -1,5 +1,8 @@
 # Dictation model efficiency
 
+> Historical: this page measures the Core ML build. Whisper large-v3-turbo now runs
+> on MLX ([dictation](dictation.md)); only installations awaiting that update still use Core ML.
+
 Investigation: October 19, 2026. Scope: the existing WhisperKit implementation,
 with Turbo selected in the installed app. The measurements below record the
 original CPU/GPU baseline, not a natural-speech accuracy benchmark. After the

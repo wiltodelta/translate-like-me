@@ -57,12 +57,12 @@ final class DictationSetupTests: XCTestCase {
         } catch DictationError.notReady {} catch { XCTFail("Unexpected error at the storage boundary: \(error)") }
     }
 
-    func testPartialSnapshotIsNotAnInstalledModelEvenWhenSDKAcceptsIt() async throws {
+    func testPartialSnapshotIsNotAnInstalledModel() async throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("tlm-setup-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: base) }
-        try await partialSnapshot(source: DictationEngine.modelSource,
-                                      model: DictationModel.turbo.variant, file: "config.json",
-                                      bytes: Data("{}\n".utf8), in: base)
+        let root = DictationModelFiles(base: base).root(for: .turbo)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("{}\n".utf8).write(to: root.appendingPathComponent("config.json"))
         let engine = DictationEngine(directory: base)
         do {
             _ = try await engine.prepareModels(in: base, download: false) { _ in }

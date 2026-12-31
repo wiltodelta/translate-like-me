@@ -330,7 +330,8 @@ exact matches rose from `17/22` to `18/22` on short clips (recovering French
 on gain-amplified noise, median short-clip latency moving from `271-273 ms` to
 `339-342 ms`, and the 39.85 s two-chunk clip moving from `3.78-4.03 s` to `3.92-4.27 s`.
 
-Whisper uses `DictationWhisperLanguage`, a forwarding `TextDecoding` and
+Whisper on MLX adds the preference in `DictationWhisper.detectLanguage`. Core ML
+installations awaiting the update use `DictationWhisperLanguage`, a forwarding `TextDecoding` and
 `WhisperMLModel` adapter. It replaces only the language sampler, delegates text
 sampling and forwards loading/unloading to the original decoder. Candidate token
 IDs and the supported inventory come from the loaded tokenizer, so Small,

@@ -8,6 +8,7 @@ var appDependencies: [Target.Dependency] = [
     "TranslateLikeMeBridgeKit",
     .product(name: "WhisperKit", package: "argmax-oss-swift"),
     .product(name: "MLXAudioSTT", package: "mlx-audio-swift"),
+    .product(name: "MLXAudioCore", package: "mlx-audio-swift"),
     .product(name: "MLX", package: "mlx-swift"),
     .product(name: "MLXNN", package: "mlx-swift"),
     .product(name: "MLXLLM", package: "mlx-swift-lm"),
@@ -54,10 +55,10 @@ let package = Package(
         // In-place updates from the appcast published with each release; build.sh
         // embeds and signs the framework for non-App-Store builds (docs/build-and-release.md).
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
-        // Local multilingual dictation needs an on-device ASR runtime; WhisperKit
-        // runs Whisper through Core ML without a server or bundled Python.
+        // Whisper's tokenizer, Silero's Core ML host and the runtime of Core ML
+        // Whisper installations until their MLX update is active.
         .package(url: "https://github.com/argmaxinc/argmax-oss-swift", exact: "1.2.0"),
-        // Native Qwen ASR and its Apple-silicon array runtime, without Python.
+        // Native Fluid Speech Pro and Qwen ASR and their Apple-silicon array runtime, without Python.
         .package(url: "https://github.com/Blaizzy/mlx-audio-swift", exact: "0.1.7"),
         .package(url: "https://github.com/ml-explore/mlx-swift", exact: "0.32.3"),
         // Collections 1.7 supports Swift 6.2.4+ through its versioned manifest.

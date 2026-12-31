@@ -18,4 +18,10 @@ enum MLXKernels {
         if GPU.metallib != library { GPU.metallib = library }
         return true
     }
+
+    // Call when a dictation model finishes or unloads: MLX otherwise keeps freed buffers.
+    static func clearCache() {
+        Stream.gpu.synchronize()
+        Memory.clearCache()
+    }
 }

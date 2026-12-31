@@ -36,8 +36,7 @@ actor DictationQwen {
             model = loaded
         } catch {
             model = nil
-            Stream.gpu.synchronize()
-            Memory.clearCache()
+            MLXKernels.clearCache()
             throw error
         }
     }
@@ -51,8 +50,7 @@ actor DictationQwen {
         let first = model(inputIds: model.buildPrompt(numAudioTokens: count), inputFeatures: features,
                           featureAttentionMask: mask, cache: cache)[0, -1, 0...].argMax(axis: -1)
         eval(model(inputIds: first.reshaped(1, 1).asType(.int32), cache: cache))
-        Stream.gpu.synchronize()
-        Memory.clearCache()
+        MLXKernels.clearCache()
     }
 
     func transcribe(_ samples: [Float], preference: DictationLanguagePreference,
@@ -62,8 +60,7 @@ actor DictationQwen {
         let endTokens = Set(["<|im_end|>", "<|endoftext|>"].compactMap { tokenizer.convertTokenToId($0) })
         guard endTokens.count == 2 else { throw DictationError.notReady }
         defer {
-            Stream.gpu.synchronize()
-            Memory.clearCache()
+            MLXKernels.clearCache()
         }
         let names = preference.resolvedNames(supported: model.config.supportLanguages).sorted()
         let chunks = splitAudioIntoChunks(MLXArray(samples), sampleRate: 16_000, chunkDuration: 30)
@@ -295,8 +292,7 @@ actor DictationQwen {
 
     func unload() {
         model = nil
-        Stream.gpu.synchronize()
-        Memory.clearCache()
+        MLXKernels.clearCache()
     }
 }
 

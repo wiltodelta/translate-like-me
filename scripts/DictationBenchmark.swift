@@ -7,6 +7,8 @@ import Foundation
 
 @main
 struct DictationBenchmark {
+    static let coreMLWhisperFolder = "models/argmaxinc/whisperkit-coreml/openai_whisper-large-v3-v20240930_626MB"
+
     struct Example: Decodable {
         let id: String
         let file: String
@@ -76,7 +78,7 @@ struct DictationBenchmark {
         let examples = try JSONDecoder().decode([Example].self, from: Data(contentsOf:
             URL(fileURLWithPath: args[4])))
         guard !examples.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
-        var report: [String: Any] = ["model": model.rawValue, "variant": model.variant, "arm": arm,
+        var report: [String: Any] = ["model": model.rawValue, "arm": arm,
                                     "os": ProcessInfo.processInfo.operatingSystemVersionString,
                                     "initialFootprint": footprint() as Any? ?? NSNull()]
         var rows: [[String: Any]] = []
@@ -109,7 +111,7 @@ struct DictationBenchmark {
         guard let tokenizer = model.tokenizer else { throw DictationError.notReady }
         let start = ContinuousClock.now
         let kit = try await WhisperKit(WhisperKitConfig(
-            modelFolder: cache.appendingPathComponent("models/argmaxinc/whisperkit-coreml/" + model.variant).path,
+            modelFolder: cache.appendingPathComponent(coreMLWhisperFolder).path,
             tokenizerFolder: cache.appendingPathComponent("models/" + tokenizer.repository),
             computeOptions: units, verbose: false, logLevel: .none,
             prewarm: arm == "ane-prewarm", load: true, download: false))

@@ -15,7 +15,7 @@ The user requires a minimal implementation that works well with sensible default
 This document supersedes the broader feature priorities in the
 [FluidVoice review](fluidvoice-source-review.md) and
 [Handy review](handy-source-review.md). Those are research references, not a backlog.
-The implementation uses WhisperKit for Turbo and MLX Audio Swift for Qwen.
+The implementation runs Turbo on MLX and Qwen through MLX Audio Swift.
 The October 19 user request added a dedicated Dictation pane and model selection.
 The later first-run policy retains Turbo and Qwen only, selected by memory for
 new profiles. Implementation details and verification status are in

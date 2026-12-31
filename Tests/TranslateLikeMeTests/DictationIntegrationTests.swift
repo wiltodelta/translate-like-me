@@ -49,6 +49,7 @@ final class DictationIntegrationTests: XCTestCase {
         guard let directory = ProcessInfo.processInfo.environment["TLM_DICTATION_SAMPLES"] else {
             throw XCTSkip("Set TLM_DICTATION_SAMPLES to a synthetic cases.json directory to run local ASR")
         }
+        try DictationQwenTestSupport.configure()
         let root = URL(fileURLWithPath: directory)
         let data = try Data(contentsOf: root.appendingPathComponent("cases.json"))
         let examples = try JSONDecoder().decode([Example].self, from: data)

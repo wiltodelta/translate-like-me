@@ -40,12 +40,7 @@ impl DictationModelFiles {
     }
 
     pub fn folder_for(&self, model: DictationModel) -> PathBuf {
-        let root = self.root_for(model);
-        if model.variant().is_empty() {
-            root
-        } else {
-            root.join(model.variant())
-        }
+        self.root_for(model)
     }
 
     pub fn detector_root(&self) -> PathBuf {
@@ -78,8 +73,7 @@ impl DictationModelFiles {
         let weight = if model.tokenizer().is_none() { 0.95 } else { 0.85 };
         let root = self.root_for(model);
         let required = model.required_files();
-        let variant = model.variant().to_string();
-        let snapshot = ModelSnapshot::new(root.clone(), model.revision(), variant.clone(), required.clone());
+        let snapshot = ModelSnapshot::new(root.clone(), model.revision(), "", required.clone());
 
         snapshot
             .prepare(
@@ -89,13 +83,8 @@ impl DictationModelFiles {
                 || {
                     let count = required.len().max(1) as f64;
                     for (idx, part) in required.iter().enumerate() {
-                        let rel = if variant.is_empty() {
-                            part.clone()
-                        } else {
-                            format!("{variant}/{part}")
-                        };
                         let base_frac = idx as f64 / count;
-                        hub.download_file(&root, model.repository(), model.revision(), &rel, cancel, |f| {
+                        hub.download_file(&root, model.repository(), model.revision(), part, cancel, |f| {
                             progress((base_frac + f / count) * weight)
                         })?;
                     }

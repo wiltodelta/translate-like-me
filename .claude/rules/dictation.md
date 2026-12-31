@@ -51,8 +51,8 @@ Compute-policy findings and the reproducible synthetic benchmark:
   `shortWhisperLogWeight = log(20)` on Whisper and `shortQwenLogWeight = log(64)` with
   `noSpeechBoost = log(16)` on Qwen `language None` so the `log(4)` non-speech margin holds),
   never a language or script ban.
-  WhisperKit's separate language pass needs its sampler adapter; text logits
-  filters do not reach it. Qwen matches prefixes with its active tokenizer and
+  `DictationWhisper.detectLanguage` adds it to the language tokens of the first
+  window. Qwen matches prefixes with its active tokenizer and
   stops applying the preference before text. Native MLX sampling tests need Metal
   kernels even in a CPU device scope. CI builds them before tests and supplies
   `TLM_QWEN_METALLIB`; a configured but missing library must fail. Details and evidence:
@@ -60,16 +60,24 @@ Compute-policy findings and the reproducible synthetic benchmark:
   Qwen uses native MLX on the GPU, with no Python requirement. Parakeet Ultra
   was removed; its saved raw value falls back to Turbo, as do removed Small and Large v3 choices.
   Preserve Turbo and its existing cache for absent or unknown preferences.
-  Turbo uses CPU/Neural Engine for its encoder and decoder.
-  Whisper mel stays CPU/GPU. Silero stays CPU-only. Measurements and
-  first-specialization limits are in `docs/dictation-model-efficiency.md`.
+  Turbo runs on MLX (`DictationWhisper`, 4-bit). Silero stays CPU-only.
+  An installation of its former Core ML build keeps running through WhisperKit
+  (`Runtime.whisperCoreML`, `DictationWhisperLanguage`) until the MLX update is
+  active; keep that path while such installations can exist. Core ML measurements:
+  `docs/dictation-model-efficiency.md`.
+- Evaluate a deep MLX encoder every few layers (`WhisperAudioEncoder`): as one graph
+  its intermediates pile up and peak memory rises (1.48 GB against 0.88 for Whisper).
+- `scripts/check-dictation-e2e.py` failed at its first window-title assertion in a locked
+  session, also on unchanged code: run it with the screen unlocked.
   The selected model persists while disabled without preparing assets or requesting
   permissions. An enabled change prepares it automatically; a change during
   preparation cancels and unwinds before preparing the latest selection. Block
   changes during capture, recognition and cancellation. Keep old downloads, but
   unload the old runtime before loading another model.
-- `DictationEngine` owns WhisperKit and delegates Fluid Speech Pro
+- `DictationEngine` delegates Whisper (`DictationWhisper`), Fluid Speech Pro
   (`DictationFluidSpeech`) and Qwen (`DictationQwen`) to their own actors.
+  Whisper keeps the most probable of its temperature retries, never the last, and
+  decodes a short utterance with and without the glossary (`docs/dictation.md`).
   Fluid Speech Pro stages its patched Parakeet runtime config and split 8-bit
   base weights in disposable temporary storage, installs its `FrameCleaner`
   (`fv_insert`) and pointwise subsampling frame masks on `ParakeetModel`, warms
@@ -94,8 +102,8 @@ Compute-policy findings and the reproducible synthetic benchmark:
   cognates/loanwords (`arePhoneticCognates`). `DictationContext.combined` pins any user
   `Vocabulary:` header ahead of destination and chunk tails so `capped` never truncates user
   terms. `DictationVocabulary` splits terms on `,`/`，`/`、`/`،`/`;`/`；`/`؛`, feeds user terms into Qwen's `Vocabulary:` header and Whisper's
-  `DecodingOptions.promptTokens` (`< specialTokenBegin`, capped at 64 tokens; never feed window/app
-  metadata into `promptTokens`), applies explicit `spoken -> written` / `spoken → written` rules in one
+  previous-text prompt (`< specialTokenBegin`, capped at 64 tokens; never feed window/app
+  metadata into it), applies explicit `spoken -> written` / `spoken → written` rules in one
   longest-match word-boundary, Turkic-casefolding and unspaced-script-aware pass, and then runs
   `DictationVocabularyFuzzy` across unlocked segments to normalize split/hyphenated compounds,
   same-script phonetic near-misses, and cross-script transliterations/inflections (preserving Korean

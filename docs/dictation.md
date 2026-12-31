@@ -32,10 +32,10 @@ time recording starts.
 
 ## Runtime and data
 
-WhisperKit 1.1.1 runs Whisper large-v3-turbo; MLX Audio Swift 0.1.7 runs Fluid
+`DictationWhisper` runs Whisper large-v3-turbo on MLX; MLX Audio Swift 0.1.7 runs Fluid
 Speech Pro and Qwen. `DictationModel` offers Fluid Speech Pro 8-bit (`751 MB`,
 25 European languages, verbatim mode), Whisper large-v3-turbo
-(`openai_whisper-large-v3-v20240930_626MB`, 99 languages) and Qwen3-ASR 1.7B
+(4-bit, `463 MB`, 99 languages) and Qwen3-ASR 1.7B
 8-bit (`2.5 GB`, 30 languages). Fresh profiles choose Fluid Speech Pro across
 all memory sizes, unless another model recognizes more of the suggested pair's
 languages (`DictationModel.covering`, ordering `[.fluidSpeechPro, .turbo,
@@ -48,8 +48,20 @@ is its 25 European ISO codes (`fluidSpeechCodes`), Qwen's is its pinned
 `DictationLanguageAuditTests` checks all three. Saved Small, Large v3 and
 Parakeet Ultra choices resolve to Turbo.
 
-`DictationEngine.swift` pins the shared Whisper repository revision;
-`DictationModel.swift` pins each Whisper tokenizer revision and file hashes.
+`dictation_model.rs` pins `mlx-community/whisper-large-v3-turbo-4bit` (Apache-2.0
+conversion of OpenAI's MIT weights) and the tokenizer revision and file hashes.
+MLX Audio Swift's own Whisper hides its decoder, takes no language preference or
+glossary and cuts long audio every 30 seconds, so the app carries the network
+(`DictationWhisperNetwork`) and the decoding rules (`DictationWhisperDecoding`):
+timestamp grammar, windows that restart at an open segment, and retries at a
+rising temperature. Unlike the reference, retries keep the most probable attempt,
+not the last: a short word with a glossary never reaches the threshold, and its
+last attempt was noise. A short utterance with a glossary is decoded with and
+without it; the glossary result stays when it holds exactly one of the terms, else the
+more probable one wins, because a short word can also make Whisper recite the glossary.
+Installations from before this move hold WhisperKit's Core ML build. They keep
+running through `Runtime.whisperCoreML` until the update is downloaded, verified
+and active (`Component::previous`); `clean_up_update` then removes them.
 `DictationFluidSpeech.swift` pins `FluidVoice-Labs/fluid-speech-pro-mlx`
 (`aeb1d4e43487`), loads its 8-bit base weights through `ParakeetModel` with
 NeMo valid-frame mel normalization and strided subsampling masks, and attaches
@@ -135,9 +147,8 @@ inside LLVM/MPS. The check prevents preparation in that observed low-space
 condition; it cannot reserve space against other processes filling the disk.
 
 Models live under `~/Library/Application Support/<bundle id>/Dictation`.
-Development builds use their own `.dev` id. Whisper large-v3-turbo permits CPU/Neural
-Engine for both the audio encoder and text decoder.
-Whisper mel stays CPU/GPU. Silero stays CPU-only.
+Development builds use their own `.dev` id. All three speech models run on the GPU, so
+dictation and local translation slow each other down when they overlap. Silero stays CPU-only.
 A loaded model stays ready; memory-pressure notifications or disabling dictation
 release it after active work completes. Press enqueues microphone initialization;
 once the microphone delivers audio (`recorder.isListening`), an evicted model begins
@@ -145,7 +156,7 @@ reloading in parallel with speech (`download: false`), and after release, draine
 audio is finalized before awaiting model readiness or recognition. `DictationVocabulary`
 (`Settings.dictationVocabulary`, edited via **Edit Vocabulary…** in Settings > Dictation)
 passes custom terms to Qwen's pinned `Vocabulary:` prompt header and Whisper's
-`DecodingOptions.promptTokens` (`< specialTokenBegin`, up to 64 tokens), applies
+previous-text prompt (`< specialTokenBegin`, up to 64 tokens), applies
 `spoken -> written` / `spoken → written` phrase replacements in a single longest-match
 pass (with Turkic `İ`/`ı` casefolding and unspaced-script matching across CJK, Thai,
 Lao, Tibetan, Myanmar, and Khmer), and normalizes split/hyphenated compounds,

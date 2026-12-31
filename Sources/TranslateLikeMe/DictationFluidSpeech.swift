@@ -35,14 +35,14 @@ actor DictationFluidSpeech {
             model = loaded
             subsamplingState = state
         } catch {
-            Self.clearGPUCache()
+            MLXKernels.clearCache()
             throw error
         }
     }
 
     func transcribe(_ samples: [Float]) throws -> String {
         guard let model, let subsamplingState else { throw DictationError.notReady }
-        defer { Self.clearGPUCache() }
+        defer { MLXKernels.clearCache() }
         let sampleRate = model.preprocessConfig.sampleRate
         let minimumSamples = max(2 * model.preprocessConfig.hopLength, 1)
         let chunks = splitAudioIntoChunks(MLXArray(samples), sampleRate: sampleRate, chunkDuration: 30)
@@ -65,7 +65,7 @@ actor DictationFluidSpeech {
     func unload() {
         model = nil
         subsamplingState = nil
-        Self.clearGPUCache()
+        MLXKernels.clearCache()
     }
 
     private struct CleanerSpec {
@@ -141,12 +141,7 @@ actor DictationFluidSpeech {
     private static func warmUp(_ model: ParakeetModel, state: FluidSubsamplingState) {
         state.setInputSamples(16_000)
         _ = model.generate(audio: MLXArray.zeros([16_000]))
-        clearGPUCache()
-    }
-
-    private static func clearGPUCache() {
-        Stream.gpu.synchronize()
-        Memory.clearCache()
+        MLXKernels.clearCache()
     }
 }
 

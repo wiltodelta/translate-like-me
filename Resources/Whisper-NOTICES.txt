@@ -1,0 +1,12 @@
+Whisper large-v3-turbo (4-bit)
+
+Whisper by OpenAI is licensed under the MIT License, included in Whisper LICENSE.txt.
+The MLX conversion is licensed under Apache License 2.0.
+The optional model downloads separately and runs locally through MLX Swift.
+
+Original model: https://huggingface.co/openai/whisper-large-v3-turbo
+MLX conversion: https://huggingface.co/mlx-community/whisper-large-v3-turbo-4bit
+Pinned model revision: 0f058d38170d183f9fdee07908f5b515d91793a8
+Array runtime: https://github.com/ml-explore/mlx-swift
+
+The Apache License text is included in Qwen LICENSE.txt.

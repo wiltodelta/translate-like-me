@@ -91,7 +91,7 @@ Allowed in the new Mac's app menu on October 19, 2026. Together with the
 responsive microphone meter, this leaves no identified missing permission;
 it does not identify the cancellation or recognition path.
 
-There is no Apple Speech recognizer in this implementation: WhisperKit handles
+There is no Apple Speech recognizer in this implementation: MLX handles
 local inference. The current `NSEvent` global keyboard monitor requires
 Accessibility. Apple's [Developer Technical Support explanation](https://developer.apple.com/forums/thread/707680)
 distinguishes it from a `CGEventTap` requiring Input Monitoring. No separate

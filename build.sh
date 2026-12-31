@@ -101,6 +101,7 @@ if [[ "$NEEDS_MLX" == 1 ]]; then
     cp .build/checkouts/argmax-oss-swift/LICENSE "$APP/Contents/Resources/WhisperKit LICENSE.txt"
     cp .build/checkouts/argmax-oss-swift/NOTICES "$APP/Contents/Resources/WhisperKit NOTICES.txt"
     cp Resources/Whisper-LICENSE.txt "$APP/Contents/Resources/Whisper LICENSE.txt"
+    cp Resources/Whisper-NOTICES.txt "$APP/Contents/Resources/Whisper NOTICES.txt"
     cp Resources/Silero-LICENSE.txt "$APP/Contents/Resources/Silero LICENSE.txt"
     # MLX uses native Metal kernels; SwiftPM does not compile them itself.
     cp "$BIN_DIR/mlx.metallib" "$APP/Contents/Resources/mlx.metallib"
