@@ -89,3 +89,11 @@ cue: the best MLX conversion names no license
 lesson: compare its tensors with other conversions of the same model; a bit-identical one with a license inherits the measurements.
 evidence: all 1052 tensors of two 4-bit Whisper turbo conversions were equal.
 confidence: high, compared directly.
+
+## 2026-12-31T08:22Z — follow-up
+
+id: mlx-peak-memory-is-tunable
+cue: an MLX port uses clearly more memory than its weights
+lesson: evaluate the encoder every few layers and measure again before reporting memory as a cost of the model.
+evidence: Whisper's peak fell from 1.48 GB to 0.88 GB with identical texts and speed; the higher figure had already gone to Victor as a cost.
+confidence: high, measured twice per build.

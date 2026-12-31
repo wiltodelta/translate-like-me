@@ -305,7 +305,7 @@
     "mlx-community/whisper-large-v3-turbo-4bit": {
       "verdict": "include",
       "date": "2026-12-30",
-      "reason": "Built into the app and measured there against the shipping Core ML build: significantly better on the Russian podcast (7.98% against 9.36%, p 0.013), not significantly worse in any of 13 groups, about half the time per phrase, 463 MB against 627 MB to download, 1.5 GB against 1.03 GB peak memory."
+      "reason": "In main since e7c5667, not released yet. Against the shipping Core ML build, in the app: significantly better on the Russian podcast (7.98% against 9.36%, p 0.013), not significantly worse in any of 13 groups, about half the time per phrase, 463 MB against 627 MB to download, 0.88 GB against 1.03 GB peak memory."
     }
   },
   "runs": [
