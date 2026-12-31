@@ -144,7 +144,7 @@ immediately.
   or built-in microphones and skips Bluetooth headsets when a built-in or wired
   microphone is available; a chosen microphone that is disconnected falls back
   to the automatic input until it returns), and select
-  Fluid Speech Pro (8-bit, 25 European languages), Whisper large-v3-turbo, or
+  Fluid Speech Pro (8-bit, 25 European languages), Whisper Large v3 Turbo (4-bit), or
   Qwen3-ASR 1.7B (8-bit, 30 languages). Fresh profiles select Fluid Speech Pro
   by default, switching automatically when another model recognizes more of your
   pair languages. When the selected model

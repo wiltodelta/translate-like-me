@@ -7,7 +7,7 @@ final class DictationModelTests: XCTestCase {
     func testCatalogListsFluidSpeechProTurboAndQwenInCoverageOrder() {
         XCTAssertEqual(DictationModel.allCases, [.fluidSpeechPro, .turbo, .qwen3ASR])
         XCTAssertEqual(DictationModel.fluidSpeechPro.title, "Fluid Speech Pro (8-bit)")
-        XCTAssertEqual(DictationModel.turbo.title, "Whisper large-v3-turbo")
+        XCTAssertEqual(DictationModel.turbo.title, "Whisper Large v3 Turbo (4-bit)")
         XCTAssertEqual(DictationModel.qwen3ASR.title, "Qwen3-ASR 1.7B (8-bit)")
         XCTAssertEqual(DictationModel.fluidSpeechCodes.count, 25)
     }

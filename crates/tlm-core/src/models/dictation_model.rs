@@ -123,7 +123,7 @@ impl DictationModel {
     pub const fn title(self) -> &'static str {
         match self {
             Self::FluidSpeechPro => "Fluid Speech Pro (8-bit)",
-            Self::Turbo => "Whisper large-v3-turbo",
+            Self::Turbo => "Whisper Large v3 Turbo (4-bit)",
             Self::Qwen3Asr => "Qwen3-ASR 1.7B (8-bit)",
         }
     }

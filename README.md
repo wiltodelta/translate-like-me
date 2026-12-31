@@ -157,7 +157,7 @@ action. Set it up in [Settings > General](docs/user-guide.md#settings).
 
 Fresh profiles select **Gemma 4 E2B** on Macs with **8-16 GB** of memory and
 **Gemma 4 12B** above **16 GB**. Dictation selects **Fluid Speech Pro** by
-default (or **Whisper large-v3-turbo** when your languages need broader
+default (or **Whisper Large v3 Turbo** when your languages need broader
 coverage), with **Qwen3-ASR** available in Settings. Existing model choices are
 preserved.
 Gemma 4 12B can also be selected manually on a 16 GB Mac.

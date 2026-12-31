@@ -1,6 +1,6 @@
 # Qwen integration
 
-> Current catalog: Fluid Speech Pro (8-bit), Whisper large-v3-turbo, and
+> Current catalog: Fluid Speech Pro (8-bit), Whisper Large v3 Turbo (4-bit), and
 > Qwen3-ASR 1.7B (8-bit). Fresh profiles select Fluid Speech Pro by default across
 > all memory sizes, unless another model recognizes more of the suggested pair's
 > languages. Existing valid choices are preserved; absent, Small, Large v3 and

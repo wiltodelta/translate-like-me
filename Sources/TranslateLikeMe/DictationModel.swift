@@ -33,7 +33,7 @@ enum DictationModel: String, CaseIterable, Codable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .fluidSpeechPro: "Fluid Speech Pro (8-bit)"
-        case .turbo: "Whisper large-v3-turbo"
+        case .turbo: "Whisper Large v3 Turbo (4-bit)"
         case .qwen3ASR: "Qwen3-ASR 1.7B (8-bit)"
         }
     }

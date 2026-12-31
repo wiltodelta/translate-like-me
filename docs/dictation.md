@@ -1,6 +1,6 @@
 # Local dictation
 
-> Current catalog: Fluid Speech Pro (8-bit), Whisper large-v3-turbo, and
+> Current catalog: Fluid Speech Pro (8-bit), Whisper Large v3 Turbo (4-bit), and
 > Qwen3-ASR 1.7B (8-bit). Fresh profiles select Fluid Speech Pro by default across
 > all memory sizes, unless another model recognizes more of the suggested pair's
 > languages. Existing valid choices are preserved; absent, Small, Large v3 and
@@ -32,9 +32,9 @@ time recording starts.
 
 ## Runtime and data
 
-`DictationWhisper` runs Whisper large-v3-turbo on MLX; MLX Audio Swift 0.1.7 runs Fluid
+`DictationWhisper` runs Whisper Large v3 Turbo on MLX; MLX Audio Swift 0.1.7 runs Fluid
 Speech Pro and Qwen. `DictationModel` offers Fluid Speech Pro 8-bit (`751 MB`,
-25 European languages, verbatim mode), Whisper large-v3-turbo
+25 European languages, verbatim mode), Whisper Large v3 Turbo
 (4-bit, `463 MB`, 99 languages) and Qwen3-ASR 1.7B
 8-bit (`2.5 GB`, 30 languages). Fresh profiles choose Fluid Speech Pro across
 all memory sizes, unless another model recognizes more of the suggested pair's
