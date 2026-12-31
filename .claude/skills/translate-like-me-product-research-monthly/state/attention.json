@@ -1,0 +1,16 @@
+{
+  "items": {
+    "fluid-speech-pro-coreml": {
+      "status": "pending",
+      "summary": "Fluid Speech Pro can run from its official Core ML build with the same accuracy and about 40% less peak memory than the MLX build.",
+      "action": "Replace the MLX build of Fluid Speech Pro with FluidVoice-Labs/fluid-speech-pro-coreml through FluidAudio, or keep MLX.",
+      "source": ".claude/translate-like-me-product-research-monthly.md, 2026-12-30, Дополнение",
+      "first_seen_at": "2026-12-31T03:07Z",
+      "updated_at": "2026-12-31T03:07Z",
+      "question_asked_at": null,
+      "question_source": null,
+      "resolution": null,
+      "resolved_at": null
+    }
+  }
+}

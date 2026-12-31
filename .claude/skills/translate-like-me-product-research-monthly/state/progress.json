@@ -135,7 +135,7 @@
     "netease-youdao/Confucius4-R2T2-0.6B": {
       "verdict": "rejected",
       "date": "2026-12-30",
-      "reason": "Tuned for streaming Chinese and English; Russian FLEURS WER 4.94 on its own card, no better than Fluid Speech Pro."
+      "reason": "Russian reading WER 7.52 against 4.22 (p 0.003) and podcast 13.3 against 7.12 (p below 0.001); writes every number out in words."
     },
     "nvidia/nemotron-labs-unified-asr-0.6b": {
       "verdict": "rejected",
@@ -183,10 +183,9 @@
       "reason": "AGPL-3.0 weights would bind the app's own code."
     },
     "qvac/TranscribePsy2-0.6B": {
-      "verdict": "watch",
+      "verdict": "rejected",
       "date": "2026-12-30",
-      "reason": "Parakeet v3 fine-tune covering the same 25 languages as Fluid Speech Pro, with a Core ML copy; not measured because three speech candidates were already taken.",
-      "recheck": "Measure it first in the next fire, including the dictated-number clips."
+      "reason": "Ties Fluid Speech Pro on 525 clips in 8 languages; its memory advantage comes from Core ML, and Fluid Speech Pro's own Core ML build has it too."
     },
     "Qwen/Qwen3-ASR-0.6B": {
       "verdict": "rejected",
@@ -211,7 +210,7 @@
     "Reson8/Rumble-2-Flash": {
       "verdict": "rejected",
       "date": "2026-12-30",
-      "reason": "Fine-tune of Qwen3-ASR 0.6B, already rejected; Russian WER 8.12 in the GigaAM Multilingual-v2 card's comparison."
+      "reason": "Russian reading WER 7.52 against 4.22 for Fluid Speech Pro (p 0.01), with one empty transcript."
     },
     "solfird/Solfird-Translate-EU-7A1B": {
       "verdict": "rejected",
@@ -252,9 +251,39 @@
       "verdict": "rejected",
       "date": "2026-12-30",
       "reason": "Russian conversational WER 22.44 on its own card, and no Mac build."
+    },
+    "FluidVoice-Labs/fluid-speech-pro-coreml": {
+      "verdict": "include",
+      "date": "2026-12-30",
+      "reason": "Same weights as the shipping MLX build, no significant accuracy difference on 525 clips in 8 languages, peak memory 0.79 GB against 1.27-1.37 GB on 30-second clips."
+    },
+    "BuilderHelm/Cadence-Masubi-V2-Multilingual-CoreML": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Ties Fluid Speech Pro on 525 clips in 8 languages and is no smaller than its Core ML build."
+    },
+    "Zubr-AI/lingva-buslik-2b": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Translation-only model published as GGUF alone, so it cannot serve Rewrite and the pinned packages cannot load it."
+    },
+    "nvidia/Riva-Translate-4B-Instruct-v2": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Translation-only model, so Rewrite would need a second one."
+    },
+    "BuilderHelm/Cadence-Masubi-V3-LARM-CoreML": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Ties Fluid Speech Pro on 525 clips in 8 languages with a larger download (0.76 GB)."
     }
   },
   "runs": [
+    {
+      "fire_ts": "2026-12-31T03:07Z",
+      "outcome": "Follow-up at Victor's request: measured six more speech models; proposed the Core ML build of Fluid Speech Pro.",
+      "failures": {}
+    },
     {
       "fire_ts": "2026-12-31T01:19Z",
       "outcome": "Measured six candidates; no inclusion, one watch.",
