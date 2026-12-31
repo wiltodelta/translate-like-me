@@ -303,9 +303,14 @@
       "reason": "Its card names no license; mlx-community/whisper-large-v3-turbo-4bit holds bit-identical weights under Apache-2.0."
     },
     "mlx-community/whisper-large-v3-turbo-4bit": {
-      "verdict": "include",
-      "date": "2026-12-30",
-      "reason": "In main since e7c5667, not released yet. Against the shipping Core ML build, in the app: significantly better on the Russian podcast (7.98% against 9.36%, p 0.013), not significantly worse in any of 13 groups, about half the time per phrase, 463 MB against 627 MB to download, 0.88 GB against 1.03 GB peak memory."
+      "verdict": "shipping",
+      "date": "2026-12-31",
+      "reason": "Shipping since v3.7.40. Against the Core ML build it replaced, in the app: significantly better on the Russian podcast (7.98% against 9.36%, p 0.013), not significantly worse in any of 13 groups, about half the time per phrase, 463 MB against 627 MB to download, 0.88 GB against 1.03 GB peak memory."
+    },
+    "argmaxinc/whisperkit-coreml large-v3-v20240930_626MB": {
+      "verdict": "rejected",
+      "date": "2026-12-31",
+      "reason": "Replaced in v3.7.40 by the 4-bit MLX build of the same model."
     }
   },
   "runs": [
