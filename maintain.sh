@@ -14,9 +14,13 @@ for arg in "$@"; do
     *) echo "usage: $0 [--release]" >&2; exit 2 ;;
   esac
 done
-if [ "${GATE_RELEASE:-0}" = "1" ]; then
+if [ "${GATE_RELEASE:-0}" = "1" ] || [ "$MODE" = "release" ]; then
   MODE="release"
+  export GATE_RELEASE=1
 fi
+
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
+SWIFT_JOBS="${SWIFT_JOBS:-4}"
 
 command -v cargo >/dev/null 2>&1 ||
     { echo "error: cargo is not installed (brew install rustup && rustup default stable)" >&2; exit 1; }
@@ -62,6 +66,14 @@ if fixable:
 PY
 }
 
+run_in_gate_slot() {
+  if [ -x "$HOME/.claude/bin/gate-slot.py" ]; then
+    "$HOME/.claude/bin/gate-slot.py" gate -- "$@"
+  else
+    "$@"
+  fi
+}
+
 rust_changed=0
 if ! git diff --quiet HEAD -- crates Cargo.toml Cargo.lock 2>/dev/null \
     || [[ -n "$(git ls-files --others --exclude-standard -- crates Cargo.toml Cargo.lock 2>/dev/null || true)" ]]; then
@@ -82,10 +94,12 @@ if [[ "$MODE" = "release" || "$rust_changed" -eq 1 || ! -f target/swift-ffi/libt
         exit 1
     fi
 
-    cargo clippy --workspace --all-targets -- -D warnings
-    cargo test --workspace
-
-    cargo build --release --target aarch64-apple-darwin -p tlm-ffi
+    run_in_gate_slot bash -c '
+        set -euo pipefail
+        cargo clippy --workspace --all-targets -- -D warnings
+        cargo test --workspace
+        cargo build --release --target aarch64-apple-darwin -p tlm-ffi
+    '
     mkdir -p target/swift-ffi
     if ! cmp -s target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a; then
         cp target/aarch64-apple-darwin/release/libtlm_ffi.a target/swift-ffi/libtlm_ffi.a
@@ -101,11 +115,14 @@ swiftlint lint --strict --quiet
 if [[ -z "${TLM_QWEN_METALLIB:-}" && ! -f "Translate Like Me Dev.app/Contents/Resources/mlx.metallib" ]]; then
     swift package resolve
     mkdir -p .build/test-metal
-    bash scripts/build-mlx-metallib.sh .build/test-metal
-    export TLM_QWEN_METALLIB="$PWD/.build/test-metal/mlx.metallib"
+    run_in_gate_slot bash -c '
+        set -euo pipefail
+        bash scripts/build-mlx-metallib.sh .build/test-metal
+        TLM_QWEN_METALLIB="$PWD/.build/test-metal/mlx.metallib" swift test -j "$1"
+    ' _ "$SWIFT_JOBS"
+else
+    run_in_gate_slot swift test -j "$SWIFT_JOBS"
 fi
-
-swift test
 
 if [[ "$MODE" = "release" ]] || ! git diff --quiet HEAD -- Cargo.lock 2>/dev/null; then
     run_fix_aware_cargo_audit
@@ -114,7 +131,7 @@ fi
 # The release bundle runs on --release (assembly, actool, Sparkle embedding,
 # signing, and SDK stamp check); ordinary commit gates stop after swift test.
 if [[ "$MODE" = "release" ]]; then
-    ./build.sh
+    run_in_gate_slot ./build.sh
 else
     echo "Skipping release .app bundle build (use --release or GATE_RELEASE=1 for ./build.sh)"
 fi
