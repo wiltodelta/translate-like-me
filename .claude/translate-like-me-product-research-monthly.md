@@ -1,5 +1,25 @@
 # Ежемесячное исследование продукта
 
+## 2026-12-31
+
+### Разбор рейтинга AA-WER v2.2 (Qwen-Audio-4-ASR и открытые модели)
+
+Внеплановый разбор по итогам выхода `Qwen-Audio-4-ASR` на 1-е место в рейтинге Artificial Analysis AA-WER v2.2 (non-streaming, 1.58% WER; [пост Qwen](https://x.com/Alibaba_Qwen/status/2138511056800755952)).
+
+- **Закрытые модели (22 из 27 на графике)**: весь топ-12 и еще 10 позиций - закрытые API-сервисы (`Qwen-Audio-4-ASR`, `Seed ASR 2.5`, `Fun-Realtime-ASR-preview`, `Scribe v3/v2`, `MAI-Transcribe-2.5/2/1.5`, `Xing-Audio4.0-ASR-Preview`, `Mistral Voxtral Small/Mini Transcribe 3.1`, `Zoom Scribe V2.1/V2 Pro`, `Gemini Transcribe 1`, `Gemini 3.5/3.1/3`, `Grok Voice Transcribe 2.0`, `AssemblyAI-STT-3.7`, `StepAudio 3 ASR`, `Azure AI Speech LLM 11-2026`, `Rumble-2`). По проверке Hugging Face API для организации `Qwen` открытых весов серии `Qwen-Audio-4` нет - последними остаются `Qwen3-ASR-0.6B` и `1.7B`.
+- **Открытые модели с графика (5 шт. + дистилляция `Rumble-2-Flash`)**:
+
+| Модель | AA-WER | Размер (MLX) | Русский | Статус |
+|---|---:|---|---|---|
+| [SOV-Transcribe-1](https://huggingface.co/salesforce-sovereign-intelligence/SOV-Transcribe-1) | 2.2% | 26.6B MoE (~15.6 ГБ 4-bit) | нет (7 языков) | отклонена (2026-12-31) |
+| [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) | 2.3% | 2.15B (2.57 ГБ 8-bit) | нет (14 языков) | отклонена ранее (2026-12-30) |
+| [Voxtral-Small-24B-2507](https://huggingface.co/mistralai/Voxtral-Small-24B-2507) | 2.7% | 24.3B (~14 ГБ 4-bit) | нет (8 языков) | отклонена (2026-12-31) |
+| [Nemotron 3.5 Transcribe](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B) | 2.8% | 33.7B MoE (~15.7-18 ГБ 4-bit) | есть (40 языков) | отклонена ранее (2026-11-15) |
+| [Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) | 2.8% | 456M (565 МБ 8-bit) | нет (14 языков) | отклонена ранее (2026-12-30) |
+| [Rumble-2-Flash](https://huggingface.co/Reson8/Rumble-2-Flash) (дистилляция `Rumble-2` 2.6%) | - | 509M (720 МБ 8-bit) | есть (45 языков) | измерена и отклонена ранее (2026-12-30) |
+
+- **Итог**: включать нечего. `Cohere Transcribe 2` и `Nano` помещаются в память Mac и поддерживаются в `mlx-audio-swift` `v0.2.2`, но добавлять модель диктовки без поддержки русского Виктор не готов.
+
 ## 2026-12-30
 
 Итог первого прохода: включать нечего, измерены шесть моделей, все отклонены. После двух дополнительных проверок осталось одно предложение: Whisper turbo на MLX, см. следующий раздел. Ближе всех подошла GigaAM Multilingual-v2: она точнее Fluid Speech Pro на русском подкасте, но портит цифры при диктовке номеров и сумм.

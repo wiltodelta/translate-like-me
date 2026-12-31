@@ -306,6 +306,16 @@
       "verdict": "include",
       "date": "2026-12-30",
       "reason": "In main since e7c5667, not released yet. Against the shipping Core ML build, in the app: significantly better on the Russian podcast (7.98% against 9.36%, p 0.013), not significantly worse in any of 13 groups, about half the time per phrase, 463 MB against 627 MB to download, 0.88 GB against 1.03 GB peak memory."
+    },
+    "salesforce-sovereign-intelligence/SOV-Transcribe-1": {
+      "verdict": "rejected",
+      "date": "2026-12-31",
+      "reason": "Seven Western European languages without Russian, and 26.6B parameters (~15.6 GB in 4-bit) exceed the 16 GB tier."
+    },
+    "mistralai/Voxtral-Small-24B-2507": {
+      "verdict": "rejected",
+      "date": "2026-12-31",
+      "reason": "Eight languages without Russian, and 24.3B parameters (~14 GB in 4-bit) exceed the 16 GB tier."
     }
   },
   "runs": [
@@ -322,6 +332,11 @@
     {
       "fire_ts": "2026-12-31T05:24Z",
       "outcome": "Follow-up at Victor's request: measured the shipping models on MLX and Core ML; withdrew the Core ML build of Fluid Speech Pro, proposed Whisper turbo on MLX.",
+      "failures": {}
+    },
+    {
+      "fire_ts": "2026-12-31T20:20Z",
+      "outcome": "Ad-hoc review of AA-WER v2.2 leaderboard (Qwen-Audio-4-ASR and open-weight models): no inclusion; rejected SOV-Transcribe-1 and Voxtral-Small-24B-2507.",
       "failures": {}
     }
   ]
