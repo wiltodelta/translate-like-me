@@ -5,9 +5,9 @@
 id: speech-number-clips
 cue: a speech candidate beats or ties the baseline on the 100 scored clips
 lesson: before any verdict, run it and the baseline on dictated phone numbers, order numbers, exact amounts and Russian names inside English, in at least six voices, and compare the digits; a changed digit counts as a failure that word error rate hides.
-evidence: GigaAM Multilingual-v2 met the word-error rule, then changed digits in 11 of 30 such clips ("$4,599.50" became "45999 dollars") and returned nothing in 2, while Fluid Speech Pro changed none; 50 real earnings-call clips showed no difference.
+evidence: GigaAM Multilingual-v2 met the word-error rule, then changed digits in 11 of 30 such clips ("$4,599.50" became "45999 dollars") and returned nothing in 2, while Fluid Speech Pro changed none (1 when the audio was prepared differently); 50 real earnings-call clips showed no difference.
 confidence: medium, one model in one fire; the voices were synthetic, but the baseline read the same audio correctly.
-needs: code scripts/product-research/benchmark-speech.py - a dictated-number clip group scored on digits
+applied: the `numbers` group in benchmark-speech.py; names inside English still need a manual check.
 
 ## 2026-12-31T01:19Z — fire #1
 
@@ -24,7 +24,7 @@ cue: downloading a model with the hf command from product.md
 lesson: repeat --include before every pattern; patterns after the first are read as file names and --include is then ignored, so config files go missing.
 evidence: hf printed "Ignoring --include since filenames have been explicitly set", and the first GigaAM-v4 download failed.
 confidence: high, repeated flags downloaded every file.
-needs: code .claude/skills/translate-like-me-product-research-monthly/product.md - one --include per pattern in the download command
+applied: product.md repeats the flag.
 
 ## 2026-12-31T01:19Z — fire #1
 
