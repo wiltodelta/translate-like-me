@@ -1,0 +1,264 @@
+{
+  "version": 1,
+  "sweptThrough": "2026-12-30",
+  "models": {
+    "ai-sage/GigaAM-Multilingual-v2": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Better than Fluid Speech Pro on the podcast (WER 5.41 against 7.12, p 0.02), but on 30 dictated-number clips it changed digits in 11 and returned nothing in 2, against none for Fluid; it also wrote some English in Cyrillic."
+    },
+    "ai-sage/GigaAM-v4": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Not significantly better than Fluid Speech Pro in any clip group (podcast p 0.09), dropped digits from a dictated phone number, and serves two languages instead of 25."
+    },
+    "ArvritaLabs/PragmaMT-4B-v0.1-GGUF": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Translates only into English."
+    },
+    "Caldalis/MiniTranslator-2B": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Translation-only prompt format, so Rewrite would need a second model; its card places it level with Hy-MT2 1.8B, already rejected."
+    },
+    "CohereLabs/cohere-transcribe-2.0": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Trained on 14 languages, Russian is not one of them."
+    },
+    "CohereLabs/cohere-transcribe-2.0-nano": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Trained on 14 languages, Russian is not one of them."
+    },
+    "ddcnb/Iris-ASR-0.8B": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Gated download."
+    },
+    "FermionResearch/Phonon-2.5": {
+      "verdict": "rejected",
+      "date": "2026-11-15",
+      "reason": "Russian FLEURS WER 8.67 on its own card."
+    },
+    "FluidVoice-Labs/fluid-speech-pro": {
+      "verdict": "shipping",
+      "date": "2026-11-15",
+      "reason": "Default dictation model."
+    },
+    "google/gemma-4-12B-it": {
+      "verdict": "shipping",
+      "date": "2026-11-15",
+      "reason": "Translation and Rewrite from 16 GB."
+    },
+    "google/gemma-4-E2B-it": {
+      "verdict": "shipping",
+      "date": "2026-11-15",
+      "reason": "Translation and Rewrite on 8 GB."
+    },
+    "google/gemma-4-E4B-it": {
+      "verdict": "rejected",
+      "date": "2026-10-20",
+      "reason": "With a style returned a literal translation and a second copy in all nine runs."
+    },
+    "google/translategemma-12b-it": {
+      "verdict": "rejected",
+      "date": "2026-11-15",
+      "reason": "Retired: Gemma 4 12B passed more cases, especially in Rewrite, and was faster."
+    },
+    "google/translategemma-4b-it": {
+      "verdict": "rejected",
+      "date": "2026-10-20",
+      "reason": "About 7 of 15 cases; wrong direction, echoes and answers."
+    },
+    "hynt/Qwen3-ASR-Enhanced-0.6B": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Vietnamese fine-tune of Qwen3-ASR 0.6B, which was already rejected; its card reports other major languages slightly worse."
+    },
+    "IndexTeam/Index-Translate-2B": {
+      "verdict": "rejected",
+      "date": "2026-11-15",
+      "reason": "Rewrite 0 of 6; Chinese characters in Russian output."
+    },
+    "KittenML/kitten-asr-medium-enhanced": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "The card states no license."
+    },
+    "LiquidAI/LFM2.5-24B-A2B": {
+      "verdict": "rejected",
+      "date": "2026-10-23",
+      "reason": "13.6 GB of weights, twice the 16 GB tier."
+    },
+    "LiquidAI/LFM3-1.7B": {
+      "verdict": "rejected",
+      "date": "2026-11-15",
+      "reason": "Passed 2 of 23 cases."
+    },
+    "LiquidAI/LFM3-Audio-2B": {
+      "verdict": "rejected",
+      "date": "2026-11-15",
+      "reason": "No Russian speech."
+    },
+    "LiquidAI/LFM3-Omni-2B": {
+      "verdict": "rejected",
+      "date": "2026-11-15",
+      "reason": "No Russian speech."
+    },
+    "microsoft/Aion-1.0-Instruct-2.3B": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Eight languages, Russian is not one of them."
+    },
+    "mikwiseman/openramble-voice-v3": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Fine-tune of Parakeet Ultra, which was removed at Victor's request."
+    },
+    "moondream/parakeet-ultra": {
+      "verdict": "rejected",
+      "date": "2026-11-15",
+      "reason": "Shipped earlier and removed at Victor's request."
+    },
+    "Musci-research/Musci-ASR-qwen-1019": {
+      "verdict": "rejected",
+      "date": "2026-11-15",
+      "reason": "Russian reading WER 13.59 with three empty transcripts."
+    },
+    "Nanbeige/Nanbeige4.3-3B": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Reasoning model whose card does not list Russian."
+    },
+    "netease-youdao/Confucius4-R2T2-0.6B": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Tuned for streaming Chinese and English; Russian FLEURS WER 4.94 on its own card, no better than Fluid Speech Pro."
+    },
+    "nvidia/nemotron-labs-unified-asr-0.6b": {
+      "verdict": "rejected",
+      "date": "2026-11-15",
+      "reason": "Corrupted the start of Russian sentences and returned two empty transcripts."
+    },
+    "nvidia/NVIDIA-Nemotron-3.5-Bolt-E2B-BF16": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "One case better than Gemma 4 E2B in total (12 of 17 Translation, 4 of 6 Rewrite) where the rule needs two, and it reversed the corrected meeting time in all three runs."
+    },
+    "nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-BF16": {
+      "verdict": "rejected",
+      "date": "2026-11-15",
+      "reason": "Translation 9 of 17; two versions in every styled run."
+    },
+    "nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B": {
+      "verdict": "rejected",
+      "date": "2026-11-15",
+      "reason": "About 18 GB in 4-bit."
+    },
+    "nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "The card lists English only."
+    },
+    "openai/whisper-large-v3": {
+      "verdict": "rejected",
+      "date": "2026-11-15",
+      "reason": "Shipped earlier; Fluid Speech Pro scored better in all three clip groups."
+    },
+    "openai/whisper-large-v3-turbo": {
+      "verdict": "shipping",
+      "date": "2026-11-15",
+      "reason": "Dictation in languages the other models do not recognize."
+    },
+    "openbmb/MiniCPM5-15B-A2.5B": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Its card does not list Russian."
+    },
+    "OpenWhispr/ribbon-1": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "AGPL-3.0 weights would bind the app's own code."
+    },
+    "qvac/TranscribePsy2-0.6B": {
+      "verdict": "watch",
+      "date": "2026-12-30",
+      "reason": "Parakeet v3 fine-tune covering the same 25 languages as Fluid Speech Pro, with a Core ML copy; not measured because three speech candidates were already taken.",
+      "recheck": "Measure it first in the next fire, including the dictated-number clips."
+    },
+    "Qwen/Qwen3-ASR-0.6B": {
+      "verdict": "rejected",
+      "date": "2026-10-22",
+      "reason": "8-bit worse than 1.7B on 22 of 40 Russian clips and no replacement for Turbo; 4-bit looped."
+    },
+    "Qwen/Qwen3-ASR-1.7B": {
+      "verdict": "shipping",
+      "date": "2026-11-15",
+      "reason": "Dictation, most accurate in reading."
+    },
+    "Qwen/Qwen3.5-4B": {
+      "verdict": "rejected",
+      "date": "2026-11-15",
+      "reason": "Translation 7 of 17, Rewrite 4 of 6."
+    },
+    "Qwen/Qwen3.5-9B": {
+      "verdict": "rejected",
+      "date": "2026-11-15",
+      "reason": "Rewrite 6 of 6, Translation 13-14 of 17 with grammar errors in Russian, against 16 for Gemma 4 12B."
+    },
+    "Reson8/Rumble-2-Flash": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Fine-tune of Qwen3-ASR 0.6B, already rejected; Russian WER 8.12 in the GigaAM Multilingual-v2 card's comparison."
+    },
+    "solfird/Solfird-Translate-EU-7A1B": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "EU languages only, no Russian."
+    },
+    "TelegramMessenger/TinyASR": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "English reading WER 12.05 against 5.26 for Fluid Speech Pro (p below 0.0001), with one empty transcript."
+    },
+    "tencent/Hy-MT2-1.8B": {
+      "verdict": "rejected",
+      "date": "2026-10-22",
+      "reason": "Broken Russian and nonsense Rewrites."
+    },
+    "tencent/Hy-MT2-7B": {
+      "verdict": "rejected",
+      "date": "2026-10-22",
+      "reason": "Ignores the app's direction rule and fails half of Rewrite."
+    },
+    "tencent/Hy-MT3-1.8B": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Ignores the app's direction rule and fails Rewrite; with its own prompt the Russian is ungrammatical and the onboarding question changes meaning."
+    },
+    "tencent/Hy-MT3-7B": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Ignores the app's direction rule; with its own prompt and the target supplied it translates well, but reverses a corrected time and answers English notes in Russian with an invented name, so Rewrite fails."
+    },
+    "thinkingmachines/Inkling-2-Mini": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "26.4B parameters exceed the 16 GB tier, and its card warns of lower quality outside English."
+    },
+    "Trelis/streaming-transcription-1": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Russian conversational WER 22.44 on its own card, and no Mac build."
+    }
+  },
+  "runs": [
+    {
+      "fire_ts": "2026-12-31T01:19Z",
+      "outcome": "Measured six candidates; no inclusion, one watch.",
+      "failures": {}
+    }
+  ]
+}
