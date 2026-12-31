@@ -235,8 +235,9 @@ preparation, preview, approval and live verification.
   (`snapshot_download(..., ignore_patterns=["*.safetensors"])`). Before timing,
   read GPU load (`ioreg -r -d 1 -c IOAccelerator`, `Device Utilization %`) and
   the load average (`sysctl -n vm.loadavg`).
-- Candidate benchmarks and their method: `docs/local-model-candidates.md`;
-  survey candidates by sweeping publishers' Hugging Face listings by date.
+- The `translate-like-me-product-research-monthly` routine finds and measures new
+  local models by the rules in its `product.md`, with the tools in
+  `scripts/product-research/`; earlier benchmarks: `docs/local-model-candidates.md`.
 - A fresh worktree's first `swift build` or `./build.sh` compiles MLX past the
   10-minute tool timeout; run it detached (`nohup caffeinate -dimu ... > log &`).
   Run `./build.sh` once before `./maintain.sh` in a fresh worktree: `maintain.sh`

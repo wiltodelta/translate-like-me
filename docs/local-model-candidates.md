@@ -1,7 +1,9 @@
 # Local model candidates (October-November 2026)
 
 > Research and benchmark record. The shipping catalog is in [dictation](dictation.md) and
-> [local translation](local-translation.md).
+> [local translation](local-translation.md). Later reviews are made monthly by the
+> [product research routine](../.claude/skills/translate-like-me-product-research-monthly/SKILL.md),
+> which keeps its own report and ledger of decisions.
 
 A follow-up to the [dictation survey](dictation-research.md) and the
 [local translation benchmark](local-translation.md): what changed upstream

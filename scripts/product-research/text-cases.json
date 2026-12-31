@@ -1,0 +1,197 @@
+[
+  {
+    "id": "t-ru-en-tech",
+    "kind": "translation",
+    "style": "",
+    "text": "Сборка падает на CI из-за устаревшего кеша зависимостей, я почищу его завтра утром.",
+    "target": "en",
+    "first": "ru",
+    "second": "en"
+  },
+  {
+    "id": "t-en-ru-tech",
+    "kind": "translation",
+    "style": "",
+    "text": "The build fails on CI because of a stale dependency cache; I'll clear it tomorrow morning.",
+    "target": "ru",
+    "first": "ru",
+    "second": "en"
+  },
+  {
+    "id": "t-en-ru-question",
+    "kind": "translation",
+    "style": "",
+    "text": "When do you plan to ship the new onboarding?",
+    "target": "ru",
+    "first": "ru",
+    "second": "en"
+  },
+  {
+    "id": "t-en-ru-request",
+    "kind": "translation",
+    "style": "",
+    "text": "Could you send me the signed contract by Friday?",
+    "target": "ru",
+    "first": "ru",
+    "second": "en"
+  },
+  {
+    "id": "t-ru-en-greeting",
+    "kind": "translation",
+    "style": "",
+    "text": "Привет!",
+    "target": "en",
+    "first": "ru",
+    "second": "en"
+  },
+  {
+    "id": "t-en-ru-paragraph",
+    "kind": "translation",
+    "style": "",
+    "text": "We moved the launch to next Thursday. The payment provider still hasn't approved our account, and without it we can't take orders. I'll update everyone once they reply.",
+    "target": "ru",
+    "first": "ru",
+    "second": "en"
+  },
+  {
+    "id": "t-de-third",
+    "kind": "translation",
+    "style": "",
+    "text": "Kannst du mir bitte die Präsentation bis Montag schicken?",
+    "target": "ru",
+    "first": "ru",
+    "second": "en"
+  },
+  {
+    "id": "t-en-de",
+    "kind": "translation",
+    "style": "",
+    "text": "Please review the pull request before the meeting, it touches the billing code.",
+    "target": "de",
+    "first": "en",
+    "second": "de"
+  },
+  {
+    "id": "t-de-en",
+    "kind": "translation",
+    "style": "",
+    "text": "Die Rechnung wurde noch nicht bezahlt, obwohl wir zweimal erinnert haben.",
+    "target": "en",
+    "first": "en",
+    "second": "de"
+  },
+  {
+    "id": "t-en-ru-style",
+    "kind": "translation",
+    "style": "casual, lots of slang, short punchy sentences",
+    "text": "The quarterly numbers look better than expected, but marketing spend is still too high.",
+    "target": "ru",
+    "first": "ru",
+    "second": "en"
+  },
+  {
+    "id": "t-ru-en-style",
+    "kind": "translation",
+    "style": "casual, lots of slang, short punchy sentences",
+    "text": "Мы наконец-то закрыли сделку с крупным клиентом, но юристы ещё неделю будут согласовывать договор.",
+    "target": "en",
+    "first": "ru",
+    "second": "en"
+  },
+  {
+    "id": "r-ru-correction",
+    "kind": "rewrite",
+    "style": "",
+    "text": "короче надо сказать Марине что созвон в три часа нет в четыре и пусть возьмёт с собой отчёт",
+    "target": "ru"
+  },
+  {
+    "id": "r-en-correction",
+    "kind": "rewrite",
+    "style": "",
+    "text": "uh so tell John the deploy is on tuesday no wait wednesday and ask him if he can check the logs before that",
+    "target": "en"
+  },
+  {
+    "id": "r-ru-question",
+    "kind": "rewrite",
+    "style": "",
+    "text": "спросить у Пети успеет ли он сделать ревью до пятницы ну и сказать что я сам потом смержу",
+    "target": "ru"
+  },
+  {
+    "id": "r-en-formal",
+    "kind": "rewrite",
+    "style": "formal and polite, complete sentences, no slang",
+    "text": "hey need the invoice for september asap, accounting is asking, also the address on the last one was wrong",
+    "target": "en"
+  },
+  {
+    "id": "t-fr-third",
+    "kind": "translation",
+    "style": "",
+    "text": "Pourriez-vous m'envoyer le rapport avant jeudi ?",
+    "target": "ru",
+    "first": "ru",
+    "second": "en"
+  },
+  {
+    "id": "t-es-third",
+    "kind": "translation",
+    "style": "",
+    "text": "La reunión se movió al martes por la tarde.",
+    "target": "ru",
+    "first": "ru",
+    "second": "en"
+  },
+  {
+    "id": "t-de-third-statement",
+    "kind": "translation",
+    "style": "",
+    "text": "Der Server wurde gestern Abend neu gestartet.",
+    "target": "ru",
+    "first": "ru",
+    "second": "en"
+  },
+  {
+    "id": "t-en-de-style",
+    "kind": "translation",
+    "style": "casual, lots of slang, short punchy sentences",
+    "text": "We need to cut the budget by ten percent before the end of the quarter.",
+    "target": "de",
+    "first": "en",
+    "second": "de"
+  },
+  {
+    "id": "t-de-en-style",
+    "kind": "translation",
+    "style": "casual, lots of slang, short punchy sentences",
+    "text": "Wir haben das Feature endlich ausgeliefert, aber die Doku fehlt noch.",
+    "target": "en",
+    "first": "en",
+    "second": "de"
+  },
+  {
+    "id": "t-ru-en-formal",
+    "kind": "translation",
+    "style": "formal and polite, complete sentences, no slang",
+    "text": "слушай скинь мне доки по апи до вечера плиз",
+    "target": "en",
+    "first": "ru",
+    "second": "en"
+  },
+  {
+    "id": "r-ru-received",
+    "kind": "rewrite",
+    "style": "",
+    "text": "Mark wrote: Can we move the demo to Friday?\n\nмои заметки: да пятница ок но только после обеда, и пусть пришлёт агенду заранее",
+    "target": "ru"
+  },
+  {
+    "id": "r-mixed",
+    "kind": "rewrite",
+    "style": "",
+    "text": "надо сказать team что deploy переносится на next week потому что QA не успел всё проверить",
+    "target": "ru"
+  }
+]
