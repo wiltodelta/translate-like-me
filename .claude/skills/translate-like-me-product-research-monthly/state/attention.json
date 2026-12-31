@@ -15,12 +15,12 @@
     "whisper-turbo-mlx": {
       "status": "pending",
       "summary": "Whisper large-v3-turbo can run from a 4-bit MLX build that is more accurate on the Russian podcast and 26% smaller to download than the shipping Core ML build.",
-      "action": "Ask Victor whether to build it into the app and measure it there.",
-      "source": ".claude/translate-like-me-product-research-monthly.md, 2026-12-30, MLX и Core ML",
+      "action": "Built and measured in the app; uncommitted in the local worktree on branch whisper-mlx. Commit, push and release need Victor's word.",
+      "source": ".claude/translate-like-me-product-research-monthly.md, 2026-12-30, Whisper turbo на MLX в приложении",
       "first_seen_at": "2026-12-31T05:24Z",
-      "updated_at": "2026-12-31T05:24Z",
-      "question_asked_at": null,
-      "question_source": null,
+      "updated_at": "2026-12-31T07:41Z",
+      "question_asked_at": "2026-12-31T06:26Z",
+      "question_source": "Claude Code session, AskUserQuestion",
       "resolution": null,
       "resolved_at": null
     }

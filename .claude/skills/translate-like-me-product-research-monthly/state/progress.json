@@ -298,9 +298,14 @@
       "reason": "Screened: 13.1 GB to download against about 7 GB."
     },
     "mlx-community/whisper-large-v3-turbo-asr-4bit": {
+      "verdict": "rejected",
+      "date": "2026-12-30",
+      "reason": "Its card names no license; mlx-community/whisper-large-v3-turbo-4bit holds bit-identical weights under Apache-2.0."
+    },
+    "mlx-community/whisper-large-v3-turbo-4bit": {
       "verdict": "include",
       "date": "2026-12-30",
-      "reason": "Against the shipping Core ML build of the same model: significantly better on the Russian podcast (7.47% against 9.36%, p 0.0075), not significantly worse in any of 13 groups, 463 MB against 627 MB to download."
+      "reason": "Built into the app and measured there against the shipping Core ML build: significantly better on the Russian podcast (7.98% against 9.36%, p 0.013), not significantly worse in any of 13 groups, about half the time per phrase, 463 MB against 627 MB to download, 1.5 GB against 1.03 GB peak memory."
     }
   },
   "runs": [

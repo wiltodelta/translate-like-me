@@ -73,3 +73,19 @@ cue: a Core ML model card reports very low memory
 lesson: add ri_lifetime_max_neural_footprint to the process footprint; cards usually omit it.
 evidence: a Qwen3-ASR build documented at 143-190 MB used 4.9 GB on the Neural Engine.
 confidence: high, the same value on every run.
+
+## 2026-12-31T07:41Z — follow-up
+
+id: short-words-with-glossary
+cue: a speech runtime is replaced or its decoder rewritten
+lesson: test one-word phrases, single glossary terms and quiet speech with a glossary set; sentence sets never reach the retry and glossary paths.
+evidence: Whisper on MLX passed 13 sentence groups while a glossary turned "Нет" into noise and once made the model recite the whole glossary.
+confidence: high, both reproduced and fixed.
+
+## 2026-12-31T07:41Z — follow-up
+
+id: same-weights-other-license
+cue: the best MLX conversion names no license
+lesson: compare its tensors with other conversions of the same model; a bit-identical one with a license inherits the measurements.
+evidence: all 1052 tensors of two 4-bit Whisper turbo conversions were equal.
+confidence: high, compared directly.
