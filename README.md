@@ -7,7 +7,10 @@ send. Describe your writing style once, and every translation follows it. Works
 offline with local models. No ads, no tracking, no account.
 
 <p align="center">
-  <img src="docs/app-store/screenshots/01-translate.png" alt="A Spanish message translated two ways: a plain translation, and one in a casual, short writing style" width="820">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/hero-usecase-dark.png">
+    <img src="assets/hero-usecase-light.png" alt="A Spanish message translated two ways: a plain translation, and one in a casual, short writing style" width="820">
+  </picture>
 </p>
 
 - **Translate in place.** Select text, press a shortcut, and the translation
